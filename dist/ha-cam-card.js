@@ -265,6 +265,27 @@ function houseFloors(house) {
     }));
 }
 
+/**
+ * Sichtkegel eines Melders als SVG-Pfad. Fläche: Breite 100, Höhe 100 × h/w (Seitenverhältnis des Hausbilds).
+ * cone: { direction: Grad (0 = rechts, 90 = unten), spread: Öffnungswinkel in Grad, length: Länge in % der Bildbreite }
+ */
+function conePath(marker, aspect) {
+  const c = marker && marker.cone;
+  if (!c) return '';
+  const dir = Number(c.direction ?? c.dir ?? 90);
+  const spread = Math.min(350, Math.max(5, Number(c.spread ?? 90)));
+  const len = Math.max(1, Number(c.length ?? 20));
+  if (![dir, spread, len].every(Number.isFinite)) return '';
+  const k = Number(aspect) > 0 ? Number(aspect) : 1; // Höhe / Breite
+  const x0 = Number(marker.x);
+  const y0 = Number(marker.y) * k;
+  const rad = (d) => (d * Math.PI) / 180;
+  const pt = (d) => [x0 + len * Math.cos(rad(d)), y0 + len * Math.sin(rad(d))].map((v) => v.toFixed(2)).join(' ');
+  const a = dir - spread / 2;
+  const b = dir + spread / 2;
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} L${pt(a)} A${len} ${len} 0 ${spread > 180 ? 1 : 0} 1 ${pt(b)} Z`;
+}
+
 /** Aussehen eines Punkts in der Hausansicht: Farbe und kurze Beschriftung, nur wenn etwas los ist. */
 function markerState(marker, state, now) {
   const r = sensorRow(marker, state, now);
@@ -280,7 +301,7 @@ function markerState(marker, state, now) {
 }
 
 
-const VERSION = '0.1.2';
+const VERSION = '0.1.3';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -415,6 +436,9 @@ button.tab.on{background:var(--text);color:var(--card);border-color:var(--text)}
 @keyframes pulse{0%{box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 3px color-mix(in srgb,var(--motion) 50%,transparent)}100%{box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 24px transparent}}
 .mk.good .pt{background:var(--good)}
 .mk.bad .pt{background:var(--bad)}
+.cones{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.cones path{stroke:var(--motion);stroke-width:.35;stroke-opacity:.7;animation:cone 2.4s ease-in-out infinite}
+@keyframes cone{0%,100%{opacity:.75}50%{opacity:1}}
 .hmiss{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:24px;color:var(--muted);font-size:13px}
 .hmiss b{color:var(--text);font-size:15px}.hmiss span{font-family:ui-monospace,monospace;font-size:12px}.hmiss small{font-size:12px;line-height:1.5;word-break:break-all}
 .hnote{position:absolute;left:8px;bottom:8px;font-size:11px;color:#16202A;background:rgba(255,255,255,.88);padding:3px 7px;border-radius:6px}
@@ -552,14 +576,14 @@ class HaCamCard extends HTMLElement {
         ${mot ? `<div class="cam" data-pane="motion" data-cam="motion"><div class="ts">Bild · antippen für live</div></div>` : ''}</div>` : ''}
       ${cams.map((cam, i) => camCard(`c${i + 1}`, cam, i)).join('')}
       <div class="card sens"><div class="hd"><h2>${this._floors.length ? esc((c.house && c.house.title) || 'Haus · wo ist was los') : 'Türen und Bewegung'}</h2><span class="r">${this._floors.length > 1 ? `<span class="tabs">${this._floors.map((f, i) => `<button class="tab${i ? '' : ' on'}" data-floor="${i}">${esc(f.name)}</button>`).join('')}</span>` : this._floors.length ? '' : 'Zustand · seit'}</span></div>
-        ${this._floors.length ? '<div class="house" id="house"><img id="himg" alt=""><div class="hmiss" id="hmiss" hidden></div><div id="marks"></div><span class="hnote">Kamera antippen = live</span></div><div class="chips" id="srows"></div>' : '<div id="srows"></div>'}</div>
+        ${this._floors.length ? '<div class="house" id="house"><img id="himg" alt=""><div class="hmiss" id="hmiss" hidden></div><svg class="cones" id="cones" preserveAspectRatio="none"></svg><div id="marks"></div><span class="hnote">Kamera antippen = live</span></div><div class="chips" id="srows"></div>' : '<div id="srows"></div>'}</div>
       <div class="over" id="over" hidden><div class="ohd"><b id="otitle"></b><span class="mu" id="osub"></span><button class="x" id="oclose">${svg(I.close)}Schließen</button></div><div class="cam" id="ocam"></div></div>
     </div>`;
 
     const root = this.shadowRoot;
     const $ = (id) => root.getElementById(id);
     this._el = { stage: root.querySelector('.stage'), head: $('head'), badge: $('badge'), ttl: $('ttl'), sub: $('sub'), cnt: $('cnt'), tl: $('tl'), mpill: $('mpill'), mclock: $('mclock'),
-      ev: $('ev'), evago: $('evago'), rtab: $('rtab'), mtab: $('mtab'), thumbs: $('thumbs'), himg: $('himg'), hmiss: $('hmiss'), marks: $('marks'), srows: $('srows'), over: $('over'), otitle: $('otitle'), osub: $('osub'), ocam: $('ocam') };
+      ev: $('ev'), evago: $('evago'), rtab: $('rtab'), mtab: $('mtab'), thumbs: $('thumbs'), himg: $('himg'), hmiss: $('hmiss'), cones: $('cones'), house: $('house'), marks: $('marks'), srows: $('srows'), over: $('over'), otitle: $('otitle'), osub: $('osub'), ocam: $('ocam') };
     this._cams = { main, ring: ring && { camera: ring.camera, image: ring.image, view: 'picture', name: ring.name || 'Letztes Klingeln' }, motion: mot && { ...mot, view: 'picture' } };
     cams.forEach((cam, i) => (this._cams[i] = cam));
 
@@ -999,6 +1023,22 @@ class HaCamCard extends HTMLElement {
     if (this._floors.length) {
       const f = this._floors[Math.min(this._floor, this._floors.length - 1)];
       if (e.himg.dataset.src !== f.image) { e.himg.dataset.src = f.image; e.himg.setAttribute('src', f.image); }
+      // Sichtkegel der Melder, die gerade Bewegung melden; verblasst vom Melder nach außen
+      const box = e.house;
+      const k = box && box.clientWidth ? box.clientHeight / box.clientWidth : 1;
+      const active = f.markers.filter((m) => m.cone && markerState(m, h.states[m.entity], now).tone === 'motion');
+      const html = active.map((m, i) => {
+        const d = conePath(m, k);
+        if (!d) return '';
+        const r = Math.max(1, Number(m.cone.length ?? 20));
+        return `<radialGradient id="cg${i}" gradientUnits="userSpaceOnUse" cx="${Number(m.x)}" cy="${Number(m.y) * k}" r="${r}"><stop offset="0" stop-color="#FF8A3D" stop-opacity=".6"/><stop offset=".7" stop-color="#FF8A3D" stop-opacity=".25"/><stop offset="1" stop-color="#FF8A3D" stop-opacity=".05"/></radialGradient><path d="${d}" style="fill:url(#cg${i})"/>`;
+      }).join('');
+      const key = `${k.toFixed(3)}|${html}`;
+      if (e.cones.dataset.key !== key) {
+        e.cones.dataset.key = key;
+        e.cones.setAttribute('viewBox', `0 0 100 ${(100 * k).toFixed(2)}`);
+        e.cones.innerHTML = html;
+      }
       e.marks.innerHTML = f.markers.map((m) => {
         const st = h.states[m.entity];
         const mk = markerState(m, st, now);

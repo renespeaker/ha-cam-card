@@ -263,6 +263,27 @@ export function houseFloors(house) {
     }));
 }
 
+/**
+ * Sichtkegel eines Melders als SVG-Pfad. Fläche: Breite 100, Höhe 100 × h/w (Seitenverhältnis des Hausbilds).
+ * cone: { direction: Grad (0 = rechts, 90 = unten), spread: Öffnungswinkel in Grad, length: Länge in % der Bildbreite }
+ */
+export function conePath(marker, aspect) {
+  const c = marker && marker.cone;
+  if (!c) return '';
+  const dir = Number(c.direction ?? c.dir ?? 90);
+  const spread = Math.min(350, Math.max(5, Number(c.spread ?? 90)));
+  const len = Math.max(1, Number(c.length ?? 20));
+  if (![dir, spread, len].every(Number.isFinite)) return '';
+  const k = Number(aspect) > 0 ? Number(aspect) : 1; // Höhe / Breite
+  const x0 = Number(marker.x);
+  const y0 = Number(marker.y) * k;
+  const rad = (d) => (d * Math.PI) / 180;
+  const pt = (d) => [x0 + len * Math.cos(rad(d)), y0 + len * Math.sin(rad(d))].map((v) => v.toFixed(2)).join(' ');
+  const a = dir - spread / 2;
+  const b = dir + spread / 2;
+  return `M${x0.toFixed(2)} ${y0.toFixed(2)} L${pt(a)} A${len} ${len} 0 ${spread > 180 ? 1 : 0} 1 ${pt(b)} Z`;
+}
+
 /** Aussehen eines Punkts in der Hausansicht: Farbe und kurze Beschriftung, nur wenn etwas los ist. */
 export function markerState(marker, state, now) {
   const r = sensorRow(marker, state, now);

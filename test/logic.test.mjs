@@ -16,6 +16,7 @@ import {
   hideCredentials,
   houseFloors,
   markerState,
+  conePath,
 } from '../src/logic.js';
 
 const now = new Date('2026-12-16T07:44:00+01:00');
@@ -197,4 +198,12 @@ test('0.1.2: Kopfzeile nimmt die letzte Bewegung aus dem Verlauf', () => {
   assert.match(overview(items, states, now, null, [{ t: now.getTime() - 40 * 60000, kind: 'motion', entity: 'binary_sensor.garage' }]).sub, /letzte Bewegung Garage vor 40 Min\./);
   assert.doesNotMatch(overview(items, states, now, null, []).sub, /letzte Bewegung/);
   assert.match(overview(items, states, now, null, null).sub, /letzte Bewegung Garage vor 1 Min\./);
+});
+
+test('0.1.3: Sichtkegel als SVG-Pfad', () => {
+  assert.equal(conePath({ x: 50, y: 50 }, 1), '');
+  const d = conePath({ x: 50, y: 60, cone: { direction: 90, spread: 90, length: 20 } }, 0.5);
+  // Spitze am Melder (y in Flächeneinheiten: 60 × 0,5 = 30), Bogen 20 Einheiten weiter unten
+  assert.match(d, /^M50\.00 30\.00 L64\.14 44\.14 A20 20 0 0 1 35\.86 44\.14 Z$/);
+  assert.match(conePath({ x: 0, y: 0, cone: { spread: 270 } }, 1), / 0 1 1 /);
 });
