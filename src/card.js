@@ -14,7 +14,7 @@ import {
   markerState,
 } from './logic.js';
 
-const VERSION = '0.1.0';
+const VERSION = '0.1.1';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -384,7 +384,7 @@ class HaCamCard extends HTMLElement {
     if (!pic) return;
     let url = pic;
     if (img.dataset.mode === 'stream' && pic.includes('/api/camera_proxy/')) url = pic.replace('/api/camera_proxy/', '/api/camera_proxy_stream/');
-    else if (String(img.dataset.entity).startsWith('camera.')) url = `${pic}${pic.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / PICTURE_REFRESH_MS)}`;
+    else if (String(img.dataset.entity).startsWith('camera.') && !pic.startsWith('data:')) url = `${pic}${pic.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / PICTURE_REFRESH_MS)}`;
     if (force || img.dataset.url !== url) {
       img.dataset.url = url;
       img.src = url;
