@@ -1,0 +1,735 @@
+import {
+  clock,
+  ago,
+  sensorRow,
+  overview,
+  eventTime,
+  dayFraction,
+  todayEvents,
+  lightInfo,
+  pressService,
+  webrtcConfig,
+  defaultSensors,
+  houseFloors,
+  markerState,
+} from './logic.js';
+
+const VERSION = '0.1.0';
+const DESIGN_W = 1280;
+const DESIGN_H = 1024;
+const HISTORY_REFRESH_MS = 5 * 60000;
+const PICTURE_REFRESH_MS = 10000;
+const FULLSCREEN_CLOSE_MS = 3 * 60000;
+const RING_CACHE_KEY = 'ha-cam-card.rings';
+
+// ---------- Symbole (Material Design Icons, Pfade vereinfacht) ----------
+
+const svg = (d, cls = '') => `<svg class="ic ${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${d}"/></svg>`;
+const I = {
+  door: 'M8 3h8a2 2 0 0 1 2 2v16H6V5a2 2 0 0 1 2-2zm7 9a1 1 0 1 0 0 2 1 1 0 0 0 0-2zM4 21h16v1H4z',
+  bell: 'M12 22a2 2 0 0 0 2-2h-4a2 2 0 0 0 2 2zm6-6V11a6 6 0 0 0-5-5.9V4a1 1 0 0 0-2 0v1.1A6 6 0 0 0 6 11v5l-2 2v1h16v-1z',
+  walk: 'M13.5 5.5a2 2 0 1 0 0-4 2 2 0 0 0 0 4zM9.8 8.9 7 23h2.1l1.8-8 2.1 2v6h2v-7.5l-2.1-2 .6-3A7.3 7.3 0 0 0 19 13v-2a5 5 0 0 1-4.3-2.4l-1-1.6a2 2 0 0 0-2.5-.8L6 8.3V13h2V9.6z',
+  moon: 'M12 3a9 9 0 1 0 9 9c0-.5 0-1-.1-1.4A5.5 5.5 0 0 1 13.4 3.1 9 9 0 0 0 12 3z',
+  unlock: 'M18 8h-1V6a5 5 0 0 0-9.9-1l1.9.5A3 3 0 0 1 15 6v2H6a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V10a2 2 0 0 0-2-2zm-6 9a2 2 0 1 1 0-4 2 2 0 0 1 0 4z',
+  full: 'M5 5h5v2H7v3H5zm9 0h5v5h-2V7h-3zM5 14h2v3h3v2H5zm12 0h2v5h-5v-2h3z',
+  bulb: 'M12 2a7 7 0 0 0-4 12.7V17a1 1 0 0 0 1 1h6a1 1 0 0 0 1-1v-2.3A7 7 0 0 0 12 2zM9 21a1 1 0 0 0 1 1h4a1 1 0 0 0 1-1v-1H9z',
+  garage: 'M12 3 2 8v13h3v-9h14v9h3V8zM7 14h10v2H7zm0 3h10v2H7z',
+  shield: 'M12 1 3 5v6c0 5.5 3.8 10.7 9 12 5.2-1.3 9-6.5 9-12V5zm-2 16-4-4 1.4-1.4L10 14.2l6.6-6.6L18 9z',
+  alert: 'M12 2 1 21h22zm1 15h-2v-2h2zm0-4h-2V9h2z',
+  close: 'M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z',
+  mic: 'M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V21h2v-3.1a7 7 0 0 0 6-6.9z',
+  cam: 'M17 10.5V7a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-3.5l4 4v-11z',
+  dot: 'M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8z',
+};
+const kindIcon = (kind, entity) => {
+  if (kind === 'motion') return I.walk;
+  if (/garage/i.test(entity)) return I.garage;
+  if (kind === 'opening') return I.door;
+  if (kind === 'event') return I.cam;
+  return I.dot;
+};
+const esc = (s) => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const icon = (mdi, fallback) => (mdi ? `<ha-icon class="ic" icon="${esc(mdi)}"></ha-icon>` : svg(fallback));
+
+// ---------- Aussehen: dieselben Farben, Schrift und Abstände wie ha-start2-card und ha-weather-card ----------
+
+const STYLE = `
+:host{display:block;position:relative;overflow:hidden;box-sizing:border-box;font-family:Inter,Roboto,system-ui,sans-serif;background:var(--bg);
+  --bg:#F2F4F6;--card:#FFFFFF;--inner:#EEF1F4;--line:#D9DFE5;--text:#16202A;--muted:#55626E;--border:#B5C0CA;
+  --accent:#F2B544;--good:#1E9E7A;--warn:#C98A00;--bad:#D64545;--motion:#E07B39;--cam:#0B1015}
+:host([data-theme="dark"]){--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;
+  --good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--motion:#FF9F5A}
+*{box-sizing:border-box}
+.stage{position:absolute;left:0;top:0;width:${DESIGN_W}px;height:${DESIGN_H}px;transform-origin:0 0;padding:16px;display:grid;gap:12px;
+  grid-template-columns:384px 384px 456px;grid-template-rows:112px 256px 256px minmax(0,1fr);
+  background:var(--bg);color:var(--text);font-size:13px;line-height:1.3}
+.card{background:var(--card);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;overflow:hidden;position:relative}
+h2{margin:0;font-size:11.5px;font-weight:700;letter-spacing:1px;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;display:flex;align-items:center;gap:8px}
+.hd{display:flex;align-items:center;gap:10px;min-height:22px}
+.hd .r{margin-left:auto;white-space:nowrap;font-size:12.5px;color:var(--muted)}
+.hd .r b{color:var(--text)}
+.ic{width:20px;height:20px;fill:currentColor;flex:none;--mdc-icon-size:20px}
+h2 .ic{width:16px;height:16px;--mdc-icon-size:16px}
+.num{font-variant-numeric:tabular-nums}
+.mu{color:var(--muted)}
+.pill{font-size:12px;font-weight:600;padding:3px 9px;border-radius:20px;background:var(--inner);color:var(--muted);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.pill i{width:8px;height:8px;border-radius:50%;background:currentColor}
+.pill.motion{background:color-mix(in srgb,var(--motion) 18%,transparent);color:var(--motion)}
+.pill.good{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
+.pill.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.pill.ring{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--warn)}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.btn{height:44px;border:1.5px solid var(--border);border-radius:10px;display:inline-flex;align-items:center;gap:8px;padding:0 16px;font-size:14px;font-weight:600;color:var(--text);background:var(--card);position:relative;overflow:hidden;white-space:nowrap}
+.btn.primary{background:var(--text);color:var(--card);border-color:var(--text)}
+.btn.hold::after{content:"";position:absolute;left:0;bottom:0;height:4px;width:0;background:var(--accent)}
+.btn.holding::after{width:100%;transition:width var(--hold,1000ms) linear}
+.btn.done{border-color:var(--good);background:var(--good);color:#fff}
+.btn.fail{border-color:var(--bad);background:var(--bad);color:#fff}
+
+/* Kopf */
+.head{grid-column:1 / -1;flex-direction:row;align-items:center;gap:22px;padding:18px 24px}
+.badge{width:64px;height:64px;border-radius:16px;display:grid;place-items:center;flex:none;background:color-mix(in srgb,var(--good) 15%,transparent);color:var(--good)}
+.badge .ic{width:38px;height:38px}
+.head[data-level="motion"] .badge{background:color-mix(in srgb,var(--motion) 18%,transparent);color:var(--motion)}
+.head[data-level="bad"] .badge{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
+.ttl{font-size:30px;font-weight:800;letter-spacing:-.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.head[data-level="bad"] .ttl{color:var(--bad)}
+.sub{font-size:14px;color:var(--muted);margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.htxt{min-width:0;flex:1}
+.today{width:470px;flex:none;background:var(--inner);border-radius:10px;padding:8px 14px}
+.today .hd{min-height:20px;gap:8px}
+.today h2{font-size:11px}
+.tl{position:relative;height:26px;margin-top:5px;border-radius:6px;background:color-mix(in srgb,var(--line) 55%,transparent)}
+.tl i{position:absolute;top:5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--motion);opacity:.85}
+.tl i.ring{background:var(--accent);width:6px;height:20px;top:3px;margin-left:-3px;opacity:1}
+.tl .now{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--text);border-radius:1px}
+.tlx{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
+
+/* Kameras */
+.cam{position:relative;border-radius:10px;overflow:hidden;background:var(--cam);flex:1;min-height:0;cursor:pointer}
+.cam > .live, .cam > img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block}
+.cam .tag{position:absolute;top:10px;left:10px;font-size:11px;font-weight:700;letter-spacing:.8px;color:#fff;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px;display:flex;gap:6px;align-items:center;pointer-events:none;z-index:2}
+.cam .tag i{width:8px;height:8px;border-radius:50%;background:#FF4D4D;box-shadow:0 0 0 3px rgba(255,77,77,.3)}
+.cam .ts{position:absolute;bottom:10px;right:10px;font-size:12px;color:#fff;background:rgba(0,0,0,.45);padding:4px 8px;border-radius:6px;pointer-events:none;z-index:2}
+.cam .fs{position:absolute;top:10px;right:10px;width:32px;height:32px;border-radius:8px;background:rgba(0,0,0,.45);display:grid;place-items:center;color:#fff;pointer-events:none;z-index:2}
+.cam .fs .ic{width:18px;height:18px}
+.cam .none{position:absolute;inset:0;display:grid;place-items:center;color:#9AA8B4;font-size:13px;text-align:center;padding:20px}
+.cam.motion{box-shadow:inset 0 0 0 3px var(--motion)}
+.main{grid-column:1 / 3;grid-row:2 / 4}
+.row{display:flex;align-items:center;gap:10px}
+.row .hint{font-size:13px;color:var(--muted);margin-left:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .sp{margin-left:auto}
+.ringc{grid-column:3;grid-row:2}
+.ringbox{display:flex;gap:10px;flex:1;min-height:0}
+.ringbox .cam{flex:none;width:300px}
+.thumbs{flex:1;display:flex;flex-direction:column;gap:8px;min-width:0}
+.thumb{flex:1;border-radius:8px;background:var(--inner);overflow:hidden;position:relative}
+.thumb img{width:100%;height:100%;object-fit:cover;display:block}
+.thumb span{position:absolute;left:6px;bottom:4px;font-size:11px;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.8)}
+.thumb .e{position:absolute;inset:0;display:grid;place-items:center;font-size:11px;color:var(--muted);text-align:center;padding:6px}
+.ringbox.single .cam{width:auto;flex:1}
+.ringbox.single .thumbs{display:none}
+button.tab{height:28px;padding:0 11px;border-radius:999px;border:1.5px solid var(--border);background:transparent;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap}
+button.tab.on{background:var(--text);color:var(--card);border-color:var(--text)}
+.tabs{display:flex;gap:5px}
+.ev [data-pane]{display:none;flex:1;min-height:0}
+.ev[data-show="ring"] [data-pane="ring"],.ev[data-show="motion"] [data-pane="motion"]{display:flex}
+.house{position:relative;height:372px;border-radius:10px;overflow:hidden;background:var(--inner);flex:none}
+.house > img{position:absolute;inset:0;width:100%;height:100%;object-fit:fill}
+:host([data-theme="dark"]) .house > img{filter:brightness(.6) saturate(.75)}
+.mk{position:absolute;transform:translate(-50%,-50%);border:0;padding:0;background:none;z-index:1}
+.mk .pt{width:28px;height:28px;border-radius:50%;display:grid;place-items:center;background:#16202A;color:#fff;box-shadow:0 0 0 3px rgba(255,255,255,.9),0 2px 6px rgba(0,0,0,.35)}
+.mk .pt .ic{width:16px;height:16px;--mdc-icon-size:16px}
+.mk .lb{position:absolute;left:50%;top:38px;transform:translateX(-50%);white-space:nowrap;font-size:12px;font-weight:700;color:#fff;background:var(--motion);padding:3px 8px;border-radius:6px;box-shadow:0 1px 4px rgba(0,0,0,.25)}
+.mk.bad .lb{background:var(--bad)}
+.mk.lb-above .lb{top:auto;bottom:38px}
+.mk.lb-right .lb{left:38px;top:50%;transform:translateY(-50%)}
+.mk.lb-left .lb{left:auto;right:38px;top:50%;transform:translateY(-50%)}
+.mk.motion .pt{background:var(--motion);animation:pulse 1.6s ease-out infinite}
+@keyframes pulse{0%{box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 3px color-mix(in srgb,var(--motion) 50%,transparent)}100%{box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 24px transparent}}
+.mk.good .pt{background:var(--good)}
+.mk.bad .pt{background:var(--bad)}
+.hnote{position:absolute;left:8px;bottom:8px;font-size:11px;color:#16202A;background:rgba(255,255,255,.88);padding:3px 7px;border-radius:6px}
+.chips{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
+.chip{display:flex;align-items:center;gap:8px;background:var(--inner);border-radius:9px;padding:6px 8px;height:44px;min-width:0}
+.chip .si{width:28px;height:28px;border-radius:8px;display:grid;place-items:center;background:var(--card);flex:none;color:var(--muted)}
+.chip .si .ic{width:16px;height:16px;--mdc-icon-size:16px}
+.chip .tx{min-width:0;flex:1}
+.chip b{display:block;font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip small{display:block;font-size:11px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chip .st{flex:none;font-size:12.5px;font-weight:700;white-space:nowrap}
+.chip.motion .si{background:var(--motion);color:#fff}
+.chip .st.motion{color:var(--motion)} .chip .st.good{color:var(--good)} .chip .st.bad{color:var(--bad)} .chip .st.mu{color:var(--muted)}
+.chip.bad .si{background:var(--bad);color:#fff}
+.c1{grid-column:1;grid-row:4}
+.c2{grid-column:2;grid-row:4}
+.sens{grid-column:3;grid-row:3 / 5}
+.sr{display:flex;align-items:center;gap:12px;height:46px;border-top:1px solid var(--line);min-width:0}
+.sr:first-of-type{border-top:0}
+.sr .si{width:34px;height:34px;border-radius:9px;background:var(--inner);display:grid;place-items:center;flex:none;color:var(--muted)}
+.sr.motion .si{background:color-mix(in srgb,var(--motion) 18%,transparent);color:var(--motion)}
+.sr.bad .si{background:color-mix(in srgb,var(--bad) 15%,transparent);color:var(--bad)}
+.sr b{font-size:14.5px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
+.sr .st{margin-left:auto;text-align:right;font-size:13.5px;font-weight:600;white-space:nowrap}
+.sr .st small{display:block;font-weight:400;color:var(--muted);font-size:12px}
+.st.motion{color:var(--motion)} .st.good{color:var(--good)} .st.bad{color:var(--bad)} .st.mu{color:var(--muted)}
+
+/* Licht */
+.light{display:flex;align-items:center;gap:12px;background:var(--inner);border-radius:10px;height:48px;padding:0 12px;flex:none}
+.bulb{width:32px;height:32px;border-radius:50%;display:grid;place-items:center;background:var(--border);color:var(--card);border:0;padding:0;flex:none}
+.bulb.on{background:var(--accent);color:#3a2a00}
+.bulb .ic{width:18px;height:18px}
+.light .n{font-size:14px;font-weight:600;white-space:nowrap}
+.bar{flex:1;height:28px;position:relative;cursor:pointer;touch-action:none}
+.bar::before{content:"";position:absolute;left:0;right:0;top:10px;height:8px;border-radius:4px;background:var(--line)}
+.bar i{position:absolute;left:0;top:10px;height:8px;border-radius:4px;background:var(--accent)}
+.light .v{font-weight:700;font-size:14px;min-width:42px;text-align:right}
+.light .v.off{color:var(--muted);font-weight:600}
+
+/* Vollbild */
+.over{position:absolute;inset:0;background:#05080B;z-index:10;display:flex;flex-direction:column;padding:20px;gap:14px}
+.over[hidden]{display:none}
+.over .ohd{display:flex;align-items:center;gap:12px;color:#E8EEF2}
+.over .ohd b{font-size:20px}
+.over .ohd .mu{color:#9AA8B4;font-size:14px}
+.over .x{margin-left:auto;height:48px;padding:0 18px;border-radius:10px;border:1.5px solid #33414D;background:#182028;color:#E8EEF2;display:flex;align-items:center;gap:8px;font-size:15px;font-weight:600}
+.over .cam{cursor:default;background:#000}
+.over .cam > .live, .over .cam > img{object-fit:contain}
+`;
+
+// Wie die webrtc-camera-Karte in unsere Felder passt: randlos, füllend.
+const WEBRTC_STYLE = 'ha-card{border-radius:0;box-shadow:none;background:transparent;height:100%;overflow:hidden} .player,video-rtc{height:100%} video{width:100%;height:100%;object-fit:var(--cam-fit,cover)} .header{display:none}';
+
+class HaCamCard extends HTMLElement {
+  setConfig(config) {
+    if (!config || !config.main || !(config.main.camera || config.main.stream)) {
+      throw new Error('ha-cam-card: "main" braucht "camera" (Kamera-Entität) oder "stream" (go2rtc-Name)');
+    }
+    for (const k of ['cameras', 'sensors', 'buttons']) {
+      const v = k === 'buttons' ? config.main.buttons : config[k];
+      if (v !== undefined && !Array.isArray(v)) throw new Error(`ha-cam-card: "${k}" muss eine Liste sein`);
+    }
+    for (const c of [config.main, ...(config.cameras || [])]) {
+      if (c && /:\/\/[^/@\s]+:[^/@\s]+@/.test(String(c.stream || ''))) {
+        console.warn('ha-cam-card: In "stream" steht eine Adresse mit Zugangsdaten. Besser einen go2rtc-Namen eintragen, siehe README.');
+      }
+    }
+    this._config = { theme: 'light', timeline: true, hold_ms: 1000, ...config };
+    this._teardown();
+    this._started = false;
+    if (this._hass && this.isConnected) this._start();
+  }
+
+  set hass(hass) {
+    const old = this._hass;
+    this._hass = hass;
+    if (!this._config) return;
+    if (this.isConnected && !this._started) this._start();
+    (this._lives || []).forEach((el) => { if (el.tagName === 'WEBRTC-CAMERA') el.hass = hass; });
+    if (old && this._watch && this._watch.some((id) => old.states[id] !== hass.states[id])) {
+      clearTimeout(this._histT);
+      this._histT = setTimeout(() => this._loadHistory(), 4000);
+    }
+    this._queue();
+  }
+
+  getCardSize() {
+    return 12;
+  }
+
+  connectedCallback() {
+    if (this._hass && this._config && !this._started) this._start();
+  }
+
+  disconnectedCallback() {
+    this._teardown();
+    this._started = false;
+  }
+
+  _start() {
+    this._started = true;
+    const c = this._config;
+    if (!this.shadowRoot) this.attachShadow({ mode: 'open' });
+    this.style.height = String(c.height || 'calc(100vh - var(--header-height, 56px))');
+    this.style.setProperty('--hold', `${Number(c.hold_ms) || 1000}ms`);
+    const main = c.main;
+    const cams = (c.cameras || []).slice(0, 2);
+    this._floors = houseFloors(c.house);
+    this._floor = 0;
+    this._sensors = (c.sensors || defaultSensors(c)).slice(0, this._floors.length ? 6 : 11);
+    const ring = c.doorbell || null;
+    const mot = c.motion || null;
+    const buttons = (main.buttons || []).map((b, i) => `<button class="btn${b.hold ? ' hold' : ''}${b.hold || b.primary ? ' primary' : ''}${i === 0 ? '' : ''}" data-btn="${i}">${icon(b.icon, b.hold ? I.unlock : I.moon)}${esc(b.name || b.entity)}${b.hold ? ` · ${(Number(c.hold_ms) || 1000) / 1000} s halten` : ''}</button>`);
+    const normal = buttons.filter((_, i) => !(main.buttons[i].hold || main.buttons[i].primary));
+    const right = buttons.filter((_, i) => main.buttons[i].hold || main.buttons[i].primary);
+    const talk = main.talk ? `<button class="btn" data-talk="1">${svg(I.mic)}Gegensprechen</button>` : '';
+
+    const camCard = (cls, cam, idx) => `<div class="card ${cls}">
+        <div class="hd"><h2>${esc(cam.name || '')}</h2><span class="r" data-cpill="${idx}"></span></div>
+        <div class="cam" data-cam="${idx}"><div class="tag"><i></i>LIVE</div><div class="fs">${svg(I.full)}</div></div>
+        ${cam.light ? `<div class="light" data-light="${idx}"><button class="bulb" aria-label="Licht schalten">${svg(I.bulb)}</button><span class="n">${esc(cam.light_name || 'Licht')}</span><div class="bar"><i></i></div><span class="v num"></span></div>` : ''}
+      </div>`;
+
+    this.shadowRoot.innerHTML = `<style>${STYLE}</style><div class="stage">
+      <div class="card head" id="head"><div class="badge" id="badge"></div><div class="htxt"><div class="ttl" id="ttl"></div><div class="sub" id="sub"></div></div>
+        ${c.timeline ? `<div class="today"><div class="hd"><h2>Heute</h2><span class="r" id="cnt"></span></div><div class="tl" id="tl"></div><div class="tlx num"><span>0 Uhr</span><span>6</span><span>12</span><span>18</span><span>24</span></div></div>` : ''}
+      </div>
+      <div class="card main">
+        <div class="hd"><h2>${svg(I.door)}${esc(main.name || 'Haustür')} · Live</h2><span class="r" id="mpill"></span></div>
+        <div class="cam" data-cam="main"><div class="tag"><i></i>LIVE</div><div class="fs">${svg(I.full)}</div><div class="ts num" id="mclock"></div></div>
+        <div class="row">${normal.join('')}${talk}<span class="hint">Antippen: Vollbild mit Ton</span><span class="sp"></span>${right.join('')}</div>
+      </div>
+      ${ring || mot ? `<div class="card ringc ev" id="ev" data-show="${ring ? 'ring' : 'motion'}"><div class="hd"><div class="tabs">${ring ? `<button class="tab${ring ? ' on' : ''}" data-ev="ring" id="rtab">${esc(ring.name || 'Klingel')}</button>` : ''}${mot ? `<button class="tab${ring ? '' : ' on'}" data-ev="motion" id="mtab">${esc(mot.name || 'Bewegung')}</button>` : ''}</div><span class="r num" id="evago"></span></div>
+        ${ring ? `<div class="ringbox" data-pane="ring"><div class="cam" data-cam="ring"><div class="ts">Schnappschuss</div></div><div class="thumbs" id="thumbs"></div></div>` : ''}
+        ${mot ? `<div class="cam" data-pane="motion" data-cam="motion"><div class="ts">Bild · antippen für live</div></div>` : ''}</div>` : ''}
+      ${cams.map((cam, i) => camCard(`c${i + 1}`, cam, i)).join('')}
+      <div class="card sens"><div class="hd"><h2>${this._floors.length ? esc((c.house && c.house.title) || 'Haus · wo ist was los') : 'Türen und Bewegung'}</h2><span class="r">${this._floors.length > 1 ? `<span class="tabs">${this._floors.map((f, i) => `<button class="tab${i ? '' : ' on'}" data-floor="${i}">${esc(f.name)}</button>`).join('')}</span>` : this._floors.length ? '' : 'Zustand · seit'}</span></div>
+        ${this._floors.length ? '<div class="house" id="house"><img id="himg" alt=""><div id="marks"></div><span class="hnote">Kamera antippen = live</span></div><div class="chips" id="srows"></div>' : '<div id="srows"></div>'}</div>
+      <div class="over" id="over" hidden><div class="ohd"><b id="otitle"></b><span class="mu" id="osub"></span><button class="x" id="oclose">${svg(I.close)}Schließen</button></div><div class="cam" id="ocam"></div></div>
+    </div>`;
+
+    const root = this.shadowRoot;
+    const $ = (id) => root.getElementById(id);
+    this._el = { stage: root.querySelector('.stage'), head: $('head'), badge: $('badge'), ttl: $('ttl'), sub: $('sub'), cnt: $('cnt'), tl: $('tl'), mpill: $('mpill'), mclock: $('mclock'),
+      ev: $('ev'), evago: $('evago'), rtab: $('rtab'), mtab: $('mtab'), thumbs: $('thumbs'), himg: $('himg'), marks: $('marks'), srows: $('srows'), over: $('over'), otitle: $('otitle'), osub: $('osub'), ocam: $('ocam') };
+    this._cams = { main, ring: ring && { camera: ring.camera, image: ring.image, view: 'picture', name: ring.name || 'Letztes Klingeln' }, motion: mot && { ...mot, view: 'picture' } };
+    cams.forEach((cam, i) => (this._cams[i] = cam));
+
+    this._lives = [];
+    this._pictures = [];
+    root.querySelectorAll('.stage > .card [data-cam]').forEach((box) => this._mount(box, this._cams[box.dataset.cam], { muted: true }));
+
+    root.addEventListener('click', (ev) => this._onClick(ev));
+    root.querySelectorAll('.btn.hold').forEach((b) => this._wireHold(b));
+    root.querySelectorAll('.light').forEach((l) => this._wireLight(l));
+    $('oclose').addEventListener('click', () => this._closeFull());
+
+    this._rings = this._loadRings();
+    this._events = [];
+    this._watch = [...this._sensors.map((s) => s.entity), ...(ring ? [ring.image || ring.camera] : [])].filter(Boolean);
+    this._timers = [setInterval(() => this._queue(), 30000), setInterval(() => this._refreshPictures(), PICTURE_REFRESH_MS)];
+    if (c.timeline) {
+      this._loadHistory();
+      this._timers.push(setInterval(() => this._loadHistory(), HISTORY_REFRESH_MS));
+    }
+    if (typeof ResizeObserver !== 'undefined') {
+      this._ro = new ResizeObserver(() => this._fit());
+      this._ro.observe(this);
+    }
+    this._fit();
+    this._queue();
+  }
+
+  /** Die Entwurfsfläche 1280 × 1024 als Ganzes auf die verfügbare Größe skalieren und mittig setzen. */
+  _fit() {
+    const stage = this._el && this._el.stage;
+    if (!stage) return;
+    const w = this.clientWidth;
+    const h = this.clientHeight;
+    if (!w || !h) return;
+    const k = Math.min(w / DESIGN_W, h / DESIGN_H);
+    stage.style.transform = `translate(${Math.max(0, (w - DESIGN_W * k) / 2)}px, ${Math.max(0, (h - DESIGN_H * k) / 2)}px) scale(${k})`;
+  }
+
+  _teardown() {
+    if (this._ro) this._ro.disconnect();
+    this._ro = null;
+    (this._timers || []).forEach(clearInterval);
+    this._timers = [];
+    clearTimeout(this._histT);
+    clearTimeout(this._fullT);
+    clearTimeout(this._evT);
+  }
+
+  // ---------- Kamerabilder ----------
+
+  /** Ein Livebild oder Standbild in ein Feld setzen. Livebild über webrtc-camera, sonst MJPEG über Home Assistant. */
+  _mount(box, cam, { muted = true, ui = false, media } = {}) {
+    if (!cam) return null;
+    let el = null;
+    const live = cam.view !== 'picture';
+    if (live && customElements.get('webrtc-camera') && (cam.stream || cam.camera)) {
+      el = document.createElement('webrtc-camera');
+      try {
+        el.setConfig({ ...webrtcConfig({ ...cam, ...(media ? { media } : {}) }, { muted, ui }), style: WEBRTC_STYLE });
+        el.hass = this._hass;
+        this._lives.push(el);
+      } catch (e) {
+        el = null;
+      }
+    }
+    if (!el && (cam.camera || cam.image)) {
+      el = document.createElement('img');
+      el.alt = cam.name || '';
+      el.dataset.entity = cam.image || cam.camera;
+      el.dataset.mode = live ? 'stream' : 'still';
+      this._pictures.push(el);
+      this._setPicture(el, true);
+    }
+    if (!el) {
+      const n = document.createElement('div');
+      n.className = 'none';
+      n.textContent = cam.stream ? 'Für go2rtc-Streams wird die Karte „WebRTC Camera“ gebraucht.' : 'Keine Kamera eingetragen';
+      box.prepend(n);
+      return null;
+    }
+    el.classList.add('live');
+    box.prepend(el);
+    return el;
+  }
+
+  _setPicture(img, force = false) {
+    const st = this._hass && this._hass.states[img.dataset.entity];
+    const pic = st && st.attributes && st.attributes.entity_picture;
+    if (!pic) return;
+    let url = pic;
+    if (img.dataset.mode === 'stream' && pic.includes('/api/camera_proxy/')) url = pic.replace('/api/camera_proxy/', '/api/camera_proxy_stream/');
+    else if (String(img.dataset.entity).startsWith('camera.')) url = `${pic}${pic.includes('?') ? '&' : '?'}t=${Math.floor(Date.now() / PICTURE_REFRESH_MS)}`;
+    if (force || img.dataset.url !== url) {
+      img.dataset.url = url;
+      img.src = url;
+    }
+  }
+
+  _refreshPictures() {
+    (this._pictures || []).forEach((img) => { if (img.dataset.mode === 'still') this._setPicture(img); });
+  }
+
+  _openFull(key, opts = {}) {
+    const cam = this._cams[key];
+    if (!cam) return;
+    const o = this._el;
+    o.ocam.innerHTML = '';
+    this._lives = this._lives.filter((el) => el.isConnected);
+    this._pictures = this._pictures.filter((el) => el.isConnected);
+    const liveCam = key === 'ring' && cam.camera ? { ...cam, view: 'picture' } : { ...cam, view: key === 'ring' ? 'picture' : undefined };
+    this._mount(o.ocam, liveCam, { muted: false, ui: true, media: opts.talk ? 'video,audio,microphone' : undefined });
+    o.otitle.textContent = cam.name || (key === 'main' ? 'Haustür' : '');
+    o.osub.textContent = opts.talk ? 'Gegensprechen: Mikrofon ist an' : key === 'ring' ? 'Schnappschuss' : 'Live mit Ton';
+    o.over.hidden = false;
+    clearTimeout(this._fullT);
+    this._fullT = setTimeout(() => this._closeFull(), FULLSCREEN_CLOSE_MS);
+  }
+
+  _closeFull() {
+    clearTimeout(this._fullT);
+    if (!this._el) return;
+    this._el.over.hidden = true;
+    this._el.ocam.innerHTML = '';
+    this._lives = this._lives.filter((el) => el.isConnected);
+    this._pictures = this._pictures.filter((el) => el.isConnected);
+  }
+
+  // ---------- Bedienung ----------
+
+  _onClick(ev) {
+    const t = ev.target;
+    const btn = t.closest && t.closest('button[data-btn]');
+    if (btn && !btn.classList.contains('hold')) return this._press(btn, this._config.main.buttons[Number(btn.dataset.btn)]);
+    if (t.closest && t.closest('button[data-talk]')) return this._openFull('main', { talk: true });
+    const bulb = t.closest && t.closest('.bulb');
+    if (bulb) {
+      const cam = this._cams[bulb.closest('.light').dataset.light];
+      return this._call('light', 'toggle', { entity_id: cam.light });
+    }
+    const evt = t.closest && t.closest('button[data-ev]');
+    if (evt) {
+      this._el.ev.dataset.show = evt.dataset.ev;
+      this.shadowRoot.querySelectorAll('button[data-ev]').forEach((b) => b.classList.toggle('on', b === evt));
+      clearTimeout(this._evT);
+      this._evT = setTimeout(() => this._autoEv(true), 120000);
+      return this._queue();
+    }
+    const fl = t.closest && t.closest('button[data-floor]');
+    if (fl) {
+      this._floor = Number(fl.dataset.floor);
+      this.shadowRoot.querySelectorAll('button[data-floor]').forEach((b) => b.classList.toggle('on', b === fl));
+      return this._queue();
+    }
+    const mk = t.closest && t.closest('.mk');
+    if (mk) {
+      if (mk.dataset.cam !== undefined && this._cams[mk.dataset.cam]) return this._openFull(mk.dataset.cam);
+      return this.dispatchEvent(new CustomEvent('hass-more-info', { detail: { entityId: mk.dataset.entity }, bubbles: true, composed: true }));
+    }
+    const box = t.closest && t.closest('.stage > .card [data-cam]');
+    if (box) this._openFull(box.dataset.cam);
+  }
+
+  _wireHold(b) {
+    const ms = Number(this._config.hold_ms) || 1000;
+    let timer = null;
+    const cancel = () => {
+      clearTimeout(timer);
+      timer = null;
+      b.classList.remove('holding');
+    };
+    b.addEventListener('pointerdown', (ev) => {
+      ev.preventDefault();
+      b.classList.add('holding');
+      timer = setTimeout(() => {
+        cancel();
+        this._press(b, this._config.main.buttons[Number(b.dataset.btn)]);
+      }, ms);
+    });
+    ['pointerup', 'pointerleave', 'pointercancel'].forEach((e) => b.addEventListener(e, cancel));
+    b.addEventListener('contextmenu', (ev) => ev.preventDefault());
+  }
+
+  _wireLight(l) {
+    const bar = l.querySelector('.bar');
+    const cam = this._cams[l.dataset.light];
+    let drag = null;
+    const pct = (ev) => {
+      const r = bar.getBoundingClientRect();
+      return Math.round(Math.min(1, Math.max(0.01, (ev.clientX - r.left) / r.width)) * 100);
+    };
+    const show = (p) => {
+      bar.querySelector('i').style.width = `${p}%`;
+      l.querySelector('.v').textContent = `${p} %`;
+    };
+    bar.addEventListener('pointerdown', (ev) => {
+      drag = pct(ev);
+      bar.setPointerCapture(ev.pointerId);
+      show(drag);
+    });
+    bar.addEventListener('pointermove', (ev) => {
+      if (drag === null) return;
+      drag = pct(ev);
+      show(drag);
+    });
+    bar.addEventListener('pointerup', () => {
+      if (drag === null) return;
+      this._call('light', 'turn_on', { entity_id: cam.light, brightness_pct: drag });
+      drag = null;
+    });
+  }
+
+  async _press(btn, cfg) {
+    if (!cfg || !cfg.entity) return;
+    const [domain, service] = cfg.service ? cfg.service.split('.') : pressService(cfg.entity);
+    const ok = await this._call(domain, service, { entity_id: cfg.entity, ...(cfg.data || {}) });
+    btn.classList.add(ok ? 'done' : 'fail');
+    setTimeout(() => btn.classList.remove('done', 'fail'), 1500);
+  }
+
+  async _call(domain, service, data) {
+    try {
+      await this._hass.callService(domain, service, data);
+      return true;
+    } catch (e) {
+      console.warn('ha-cam-card:', domain, service, e);
+      return false;
+    }
+  }
+
+  // ---------- Daten ----------
+
+  async _loadHistory() {
+    const h = this._hass;
+    if (!h || !h.callWS || !this._config.timeline) return;
+    const kinds = {};
+    for (const s of this._sensors) if (this._kind(s) === 'motion') kinds[s.entity] = 'motion';
+    const ring = this._config.doorbell;
+    if (ring && ring.image) kinds[ring.image] = 'ring';
+    const ids = Object.keys(kinds);
+    if (!ids.length) return;
+    const start = new Date();
+    start.setHours(0, 0, 0, 0);
+    try {
+      const res = await h.callWS({ type: 'history/history_during_period', start_time: start.toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false });
+      this._events = todayEvents(res, kinds, new Date());
+      this._queue();
+    } catch (e) {
+      console.warn('ha-cam-card: Verlauf nicht lesbar', e);
+    }
+  }
+
+  _kind(s) {
+    const st = this._hass && this._hass.states[s.entity];
+    return sensorRow(s, st, new Date()).kind;
+  }
+
+  _ringTime() {
+    const r = this._config.doorbell;
+    if (!r) return null;
+    const st = this._hass.states[r.image || r.camera];
+    return eventTime(st);
+  }
+
+  /** Die letzten Klingel-Schnappschüsse am Gerät merken, weil Home Assistant nur das neueste Bild behält. */
+  _loadRings() {
+    try {
+      const v = JSON.parse(localStorage.getItem(RING_CACHE_KEY) || '[]');
+      return Array.isArray(v) ? v : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  async _rememberRing(t) {
+    const r = this._config.doorbell;
+    const st = r && this._hass.states[r.image || r.camera];
+    const pic = st && st.attributes && st.attributes.entity_picture;
+    if (!pic || !t || this._rings.some((x) => x.t === t)) return;
+    try {
+      const blob = await (await fetch(pic, { credentials: 'same-origin' })).blob();
+      const bmp = await createImageBitmap(blob);
+      const w = 240;
+      const cv = document.createElement('canvas');
+      cv.width = w;
+      cv.height = Math.round((bmp.height / bmp.width) * w);
+      cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+      this._rings = [{ t, src: cv.toDataURL('image/jpeg', 0.7) }, ...this._rings.filter((x) => x.t !== t)].sort((a, b) => b.t - a.t).slice(0, 3);
+      localStorage.setItem(RING_CACHE_KEY, JSON.stringify(this._rings));
+      this._queue();
+    } catch (e) {
+      /* Bild nicht lesbar: dann eben ohne Verlauf */
+    }
+  }
+
+  // ---------- Zeichnen ----------
+
+  _queue() {
+    if (this._raf || !this._el) return;
+    this._raf = requestAnimationFrame(() => {
+      this._raf = null;
+      try {
+        this._render();
+      } catch (e) {
+        console.error('ha-cam-card:', e);
+      }
+    });
+  }
+
+  _render() {
+    const h = this._hass;
+    const c = this._config;
+    const e = this._el;
+    if (!h || !e) return;
+    const now = new Date();
+    const dark = c.theme === 'dark' || (c.theme === 'auto' && h.themes && h.themes.darkMode);
+    this.setAttribute('data-theme', dark ? 'dark' : 'light');
+    (this._pictures || []).forEach((img) => this._setPicture(img));
+
+    // Kopf
+    const ring = this._ringTime();
+    const ov = overview(this._sensors, h.states, now, ring);
+    e.head.dataset.level = ov.level;
+    e.badge.innerHTML = svg(ov.level === 'good' ? I.shield : ov.level === 'bad' ? I.alert : I.walk);
+    e.ttl.textContent = ov.title;
+    e.sub.textContent = ov.sub;
+    if (e.tl) {
+      const evs = this._events.filter((x) => x.t >= new Date(now).setHours(0, 0, 0, 0));
+      const nMot = evs.filter((x) => x.kind === 'motion').length;
+      const nRing = evs.filter((x) => x.kind === 'ring').length;
+      e.cnt.innerHTML = `<span class="pill motion"><i></i>${nMot} ${nMot === 1 ? 'Bewegung' : 'Bewegungen'}</span> ${c.doorbell && c.doorbell.image ? `<span class="pill ring">${svg(I.bell)}${nRing}× Klingel</span>` : ''}`;
+      e.tl.innerHTML = evs.map((x) => `<i class="${x.kind}" style="left:${(dayFraction(x.t, now) * 100).toFixed(2)}%"></i>`).join('') + `<div class="now" style="left:${(dayFraction(now, now) * 100).toFixed(2)}%"></div>`;
+      e.cnt.querySelectorAll('.ic').forEach((i) => { i.style.width = '13px'; i.style.height = '13px'; });
+    }
+
+    // Haustür
+    const main = c.main;
+    const mstate = main.contact && h.states[main.contact];
+    if (mstate) {
+      const r = sensorRow({ entity: main.contact }, mstate, now);
+      e.mpill.innerHTML = `<span class="pill ${r.tone === 'bad' ? 'bad' : 'good'}"><i></i>Tür ${esc(r.word)}</span>`;
+    } else if (main.motion && h.states[main.motion]) {
+      const on = h.states[main.motion].state === 'on';
+      e.mpill.innerHTML = `<span class="pill ${on ? 'motion' : ''}"><i></i>${on ? 'Bewegung' : 'ruhig'}</span>`;
+    }
+    e.mclock.textContent = `${['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'][now.getDay()]} ${now.getDate()}.${now.getMonth() + 1}. ${clock(now, now)}`;
+
+    // Klingel und letzte Bewegung
+    if (e.ev) {
+      if (e.rtab) e.rtab.textContent = `${c.doorbell.name || 'Klingel'}${ring ? ` ${clock(ring, now)}` : ''}`;
+      const mt = c.motion ? eventTime(h.states[c.motion.camera]) : null;
+      if (e.mtab) e.mtab.textContent = `${c.motion.name || 'Bewegung'}${mt ? ` ${clock(mt, now)}` : ''}`;
+      this._autoEv(false, ring, mt);
+      const shown = e.ev.dataset.show === 'ring' ? ring : mt;
+      e.evago.textContent = shown ? ago(shown, now) : '';
+      if (ring && ring !== this._lastRing) {
+        if (this._lastRing !== undefined && c.doorbell.popup && Date.now() - ring < 90000) this._openFull('main');
+        this._lastRing = ring;
+        this._rememberRing(ring);
+      }
+      if (e.thumbs) {
+        const older = this._rings.filter((x) => x.t !== ring).slice(0, 2);
+        e.thumbs.innerHTML = [0, 1].map((i) => (older[i] ? `<div class="thumb"><img src="${older[i].src}" alt=""><span>${esc(clock(older[i].t, now))}</span></div>` : '<div class="thumb"><div class="e">früheres Klingeln erscheint hier</div></div>')).join('');
+      }
+    }
+
+    // Terrassen
+    (c.cameras || []).slice(0, 2).forEach((cam, i) => {
+      const pill = this.shadowRoot.querySelector(`[data-cpill="${i}"]`);
+      const box = this.shadowRoot.querySelector(`.stage > .card [data-cam="${i}"]`);
+      const ms = cam.motion && h.states[cam.motion];
+      if (pill && ms) {
+        const on = ms.state === 'on';
+        const t = eventTime(ms);
+        pill.innerHTML = `<span class="pill ${on ? 'motion' : ''}">${on ? '<i></i>Bewegung' : 'ruhig'} · ${esc(clock(t, now))}</span>`;
+        if (box) box.classList.toggle('motion', on);
+      }
+      const l = this.shadowRoot.querySelector(`[data-light="${i}"]`);
+      if (l) {
+        const li = lightInfo(h.states[cam.light]);
+        l.querySelector('.bulb').classList.toggle('on', li.on);
+        l.querySelector('.bar').style.visibility = li.dimmable ? '' : 'hidden';
+        l.querySelector('.bar i').style.width = `${li.pct}%`;
+        const v = l.querySelector('.v');
+        v.textContent = !li.ok ? '–' : li.on ? (li.dimmable ? `${li.pct} %` : 'an') : 'aus';
+        v.classList.toggle('off', !li.on);
+      }
+    });
+
+    // Haus und Sensoren
+    const rows = this._sensors.map((sn) => {
+      const st = h.states[sn.entity];
+      return { sn, st, r: sensorRow(sn, st, now) };
+    });
+    if (this._floors.length) {
+      const f = this._floors[Math.min(this._floor, this._floors.length - 1)];
+      if (e.himg.getAttribute('src') !== f.image) e.himg.setAttribute('src', f.image);
+      e.marks.innerHTML = f.markers.map((m) => {
+        const st = h.states[m.entity];
+        const mk = markerState(m, st, now);
+        return `<button class="mk ${mk.tone}${m.label ? ` lb-${esc(m.label)}` : ''}" style="left:${m.x}%;top:${m.y}%" data-entity="${esc(m.entity)}"${m.camera !== undefined ? ` data-cam="${esc(m.camera)}"` : ''} title="${esc(m.name || '')}"><span class="pt">${m.icon ? icon(m.icon) : svg(kindIcon(mk.kind, m.entity))}</span>${mk.label ? `<span class="lb">${esc(mk.label)}</span>` : ''}</button>`;
+      }).join('');
+      e.srows.innerHTML = rows.map(({ sn, st, r }) => `<div class="chip ${r.tone === 'motion' ? 'motion' : r.tone === 'bad' ? 'bad' : ''}"><span class="si">${sn.icon ? icon(sn.icon) : svg(kindIcon(r.kind, sn.entity))}</span><div class="tx"><b>${esc(sn.name || (st && st.attributes.friendly_name) || sn.entity)}</b><small>${esc(r.kind === 'motion' && r.active ? `seit ${clock(eventTime(st), now)} · ${ago(eventTime(st), now)}` : r.sub)}</small></div><span class="st ${r.tone}">${esc(r.kind === 'motion' && r.active ? 'jetzt' : r.word)}</span></div>`).join('');
+    } else {
+      e.srows.innerHTML = rows.map(({ sn, st, r }) => {
+        const cls = r.tone === 'motion' ? 'motion' : r.tone === 'bad' ? 'bad' : '';
+        return `<div class="sr ${cls}"><div class="si">${sn.icon ? icon(sn.icon) : svg(kindIcon(r.kind, sn.entity))}</div><b>${esc(sn.name || (st && st.attributes.friendly_name) || sn.entity)}</b>
+        <div class="st ${r.tone}">${esc(r.word)}<small>${esc(r.sub)}</small></div></div>`;
+      }).join('');
+    }
+  }
+
+  /** Klingel oder Bewegung zeigen: das jüngere Ereignis, solange niemand von Hand umgeschaltet hat. */
+  _autoEv(reset, ring, mt) {
+    const e = this._el;
+    if (!e || !e.ev || !e.rtab || !e.mtab) return;
+    if (reset) this._evT = null;
+    if (this._evT) return;
+    if (ring === undefined) { ring = this._ringTime(); mt = eventTime(this._hass.states[this._config.motion.camera]); }
+    const show = (mt || 0) > (ring || 0) && (Date.now() - mt) < 30 * 60000 ? 'motion' : 'ring';
+    e.ev.dataset.show = show;
+    e.rtab.classList.toggle('on', show === 'ring');
+    e.mtab.classList.toggle('on', show === 'motion');
+  }
+
+  static getStubConfig(hass) {
+    const cams = Object.keys((hass && hass.states) || {}).filter((e) => e.startsWith('camera.'));
+    return { main: { name: 'Haustür', camera: cams[0] || 'camera.haustuer' }, cameras: cams.slice(1, 3).map((camera) => ({ name: camera.split('.')[1], camera })) };
+  }
+}
+
+if (!customElements.get('ha-cam-card')) {
+  customElements.define('ha-cam-card', HaCamCard);
+  window.customCards = window.customCards || [];
+  window.customCards.push({
+    type: 'ha-cam-card',
+    name: 'Kamerakarte fürs Wall Panel',
+    description: 'Haustür live, Klingel, letzte Bewegung, zwei weitere Kameras mit Licht und alle Türen und Bewegungsmelder auf einer Seite.',
+  });
+  console.info(`%c ha-cam-card ${VERSION} `, 'background:#F2B544;color:#0F1418;border-radius:3px');
+}
