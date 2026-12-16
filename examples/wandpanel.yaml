@@ -1,0 +1,90 @@
+# Beispiel: komplette Kamera-Ansicht fürs Wall Panel (1280 × 1024), so wie sie bei uns läuft.
+# Entitäten an die eigenen anpassen. GERAETE_ID = Kennung der Türstation in Home Assistant.
+# Voraussetzungen:
+#  1. Hausbild (z. B. haus-eg-2.png) liegt in /config/www
+#  2. go2rtc-Add-on → Reiter „config“ (= /config/go2rtc.yaml), Zugangsdaten nur dort:
+#       streams:
+#         terrasse_links:  rtsp://BENUTZER:PASSWORT@KAMERA-IP:554/Streaming/Channels/102
+#         terrasse_rechts: rtsp://BENUTZER:PASSWORT@KAMERA-IP:554/Streaming/Channels/102
+# Lage der Punkte: pos: [x, y] in Prozent des Bildes (nicht „y:“ schreiben, HA macht daraus 'true').
+type: panel
+title: Kamera
+path: cam-2
+icon: mdi:video-outline
+cards:
+  - type: custom:ha-cam-card
+    theme: auto
+    main:
+      name: Haustür
+      camera: camera.haustur
+      talk: true
+      buttons:
+        - entity: button.doorstation_GERAETE_ID_ir
+          name: Nachtsicht
+          icon: mdi:lightbulb-night
+        - entity: button.doorstation_GERAETE_ID_relay_ghmrgl_1
+          name: Tür öffnen
+          icon: mdi:lock-open-variant
+          hold: true
+    doorbell:
+      name: Klingel
+      image: image.eingang_doorstation_GERAETE_ID_letztes_klingeln
+      camera: camera.doorstation_GERAETE_ID_letztes_klingeln
+      popup: true
+    motion:
+      name: Bewegung
+      camera: camera.doorstation_GERAETE_ID_letzte_bewegung
+    cameras:
+      - name: Terrasse links
+        stream: terrasse_links
+        motion: binary_sensor.terrasse_links_bewegung
+        light: light.terrasse_links_leuchte
+      - name: Terrasse rechts
+        stream: terrasse_rechts
+        motion: binary_sensor.terrasse_rechts_bewegung
+        light: light.terrasse_rechts_leuchte
+    sensors:
+      - entity: binary_sensor.terrasse_links_bewegung
+        name: Terrasse links
+      - entity: binary_sensor.terrasse_rechts_bewegung
+        name: Terrasse rechts
+      - entity: camera.doorstation_GERAETE_ID_letzte_bewegung
+        name: Haustür
+        kind: event
+      - entity: binary_sensor.tur_terrasse_contact
+        name: Terrassentür
+      - entity: binary_sensor.tur_garage_contact
+        name: Garagentor
+      - entity: binary_sensor.bewegungsmelder_garage_bewegung
+        name: Garage
+    house:
+      title: Haus · wo ist was los
+      image: /local/haus-eg-2.png
+      markers:
+        - entity: binary_sensor.terrasse_links_bewegung
+          icon: mdi:motion-sensor
+          pos: [27.9, 17.8]
+          camera: 0
+          cone: {direction: -75, spread: 100, length: 13}
+        - entity: binary_sensor.terrasse_rechts_bewegung
+          icon: mdi:motion-sensor
+          pos: [52, 14.9]
+          camera: 1
+          label: above
+          cone: {direction: -105, spread: 100, length: 12}
+        - entity: binary_sensor.tur_terrasse_contact
+          name: Terrassentür
+          icon: mdi:motion-sensor
+          pos: [40.4, 21.2]
+          label: left
+        - entity: binary_sensor.bewegungsmelder_garage_bewegung
+          icon: mdi:motion-sensor
+          pos: [62, 27]
+          label: right
+          cone: {direction: 80, spread: 50, length: 25}
+        - entity: camera.doorstation_GERAETE_ID_letzte_bewegung
+          name: Haustür
+          icon: mdi:motion-sensor
+          pos: [50.2, 63]
+          camera: main
+          cone: {direction: 80, spread: 95, length: 30}
