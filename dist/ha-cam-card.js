@@ -314,7 +314,7 @@ function markerState(marker, state, now) {
 }
 
 
-const VERSION = '0.1.6';
+const VERSION = '0.1.7';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -990,7 +990,7 @@ class HaCamCard extends HTMLElement {
     // Klingel und letzte Bewegung
     if (e.ev) {
       if (e.rtab) e.rtab.textContent = `${c.doorbell.name || 'Klingel'}${ring ? ` ${clock(ring, now)}` : ''}`;
-      const mt = c.motion ? eventTime(h.states[c.motion.camera]) : null;
+      const mt = c.motion ? eventTime(h.states[c.motion.image || c.motion.camera]) : null;
       if (e.mtab) e.mtab.textContent = `${c.motion.name || 'Bewegung'}${mt ? ` ${clock(mt, now)}` : ''}`;
       this._autoEv(false, ring, mt);
       const shown = e.ev.dataset.show === 'ring' ? ring : mt;
@@ -1074,7 +1074,7 @@ class HaCamCard extends HTMLElement {
     if (!e || !e.ev || !e.rtab || !e.mtab) return;
     if (reset) this._evT = null;
     if (this._evT) return;
-    if (ring === undefined) { ring = this._ringTime(); mt = eventTime(this._hass.states[this._config.motion.camera]); }
+    if (ring === undefined) { ring = this._ringTime(); mt = eventTime(this._hass.states[this._config.motion.image || this._config.motion.camera]); }
     const show = (mt || 0) > (ring || 0) && (Date.now() - mt) < 30 * 60000 ? 'motion' : 'ring';
     e.ev.dataset.show = show;
     e.rtab.classList.toggle('on', show === 'ring');

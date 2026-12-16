@@ -76,6 +76,7 @@ cards:
     motion:
       name: Bewegung
       camera: camera.tuerstation_letzte_bewegung
+      image: image.tuerstation_letzte_bewegung   # optional: Uhrzeit im Reiter aus dem Bild (genauer als die Kamera)
     cameras:
       - name: Terrasse links
         stream: terrasse_links             # Name aus go2rtc.yaml
