@@ -17,7 +17,7 @@ Die Karte hat dasselbe Aussehen wie die Start- und Wetterkarte (`ha-start2-card`
 - **Klingel und letzte Bewegung** in einer Karte mit zwei Reitern. Sie zeigt von selbst das jüngere Ereignis. Neben dem Schnappschuss stehen die zwei Klingelbilder davor; die merkt sich das Panel selbst, weil Home Assistant nur das neueste Bild behält.
 - **Zwei weitere Kameras** live, mit Bewegungsmelder (der Rahmen leuchtet orange bei Bewegung) und Licht mit Schalter und Helligkeit.
 - **Türen und Bewegung:** alle Melder mit Zustand und Uhrzeit, oder mit `house` eine **Hausansicht**: ein Bild vom eigenen Haus (z. B. aus einem 3D-Modell), darauf jeder Melder als Punkt an seiner Stelle. Bewegung pulsiert orange, Türen sind grün oder rot.
-- **Vollbild:** Jede Kamera und jeder Kamerapunkt im Haus öffnet sich beim Antippen groß mit Ton. „Gegensprechen“ öffnet die Hauptkamera mit Mikrofon (braucht HTTPS). Das Vollbild schließt sich nach 3 Minuten von selbst.
+- **Vollbild:** Jede Kamera und jeder Kamerapunkt im Haus öffnet sich beim Antippen groß mit Ton. „Gegensprechen“ öffnet die Hauptkamera mit Mikrofon (braucht HTTPS). Das Vollbild schließt sich nach 1 Minute von selbst (`fullscreen_seconds`).
 
 ## Voraussetzung
 
@@ -72,6 +72,7 @@ cards:
       name: Klingel
       image: image.tuerstation_letztes_klingeln
       popup: true           # bei Klingeln die Haustür im Vollbild öffnen
+    fullscreen_seconds: 60  # Vollbild schließt nach 60 s von selbst (Standard)
     motion:
       name: Bewegung
       camera: camera.tuerstation_letzte_bewegung
@@ -163,6 +164,7 @@ Eine komplette Ansicht fürs Wall Panel steht in [examples/wandpanel.yaml](examp
 | `theme` | `light` | `light`, `dark` oder `auto` (wie Home Assistant) |
 | `timeline` | `true` | Zeitstrahl „Heute“ in der Kopfzeile |
 | `hold_ms` | `1000` | Haltezeit für Knöpfe mit `hold: true` |
+| `fullscreen_seconds` | `60` | Nach so vielen Sekunden schließt das Vollbild von selbst |
 | `height` | Bildschirmhöhe | Höhe der Karte, z. B. `1024px` |
 | `cameras[].camera` | – | Kamera-Entität statt oder zusätzlich zu `stream` (dient dann als Vorschaubild) |
 | `cameras[].mode` / `media` | – | an die WebRTC-Karte durchgereicht, z. B. `mode: mse` |
