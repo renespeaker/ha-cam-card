@@ -314,12 +314,12 @@ function markerState(marker, state, now) {
 }
 
 
-const VERSION = '0.1.4';
+const VERSION = '0.1.5';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
 const PICTURE_REFRESH_MS = 10000;
-const FULLSCREEN_CLOSE_MS = 3 * 60000;
+const FULLSCREEN_CLOSE_S = 60;
 const RING_CACHE_KEY = 'ha-cam-card.rings';
 
 // ---------- Symbole (Material Design Icons, Pfade vereinfacht) ----------
@@ -746,7 +746,8 @@ class HaCamCard extends HTMLElement {
     o.osub.textContent = opts.talk ? 'Gegensprechen: Mikrofon ist an' : key === 'ring' ? 'Schnappschuss' : 'Live mit Ton';
     o.over.hidden = false;
     clearTimeout(this._fullT);
-    this._fullT = setTimeout(() => this._closeFull(), FULLSCREEN_CLOSE_MS);
+    const secs = Number(this._config.fullscreen_seconds);
+    this._fullT = setTimeout(() => this._closeFull(), (secs > 0 ? secs : FULLSCREEN_CLOSE_S) * 1000);
   }
 
   _closeFull() {
