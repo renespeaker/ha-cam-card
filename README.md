@@ -154,6 +154,8 @@ Ein Punkt kann einen Sichtkegel bekommen. Er erscheint nur, solange der Melder B
 
 `camera` kann `main`, `motion`, `ring` oder die Nummer einer Kamera aus `cameras` sein. Punkte ohne `camera` öffnen beim Antippen das Info-Fenster der Entität.
 
+Eine komplette Ansicht fürs Wall Panel steht in [examples/wandpanel.yaml](examples/wandpanel.yaml).
+
 ## Weitere Einstellungen
 
 | Schlüssel | Standard | Zweck |
