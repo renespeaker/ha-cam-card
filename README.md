@@ -111,17 +111,14 @@ Mit `house` ersetzt ein Bild vom eigenen Haus die Liste. Das Bild legst du nach 
       image: /local/haus-eg.png
       markers:
         - entity: binary_sensor.terrasse_links_bewegung
-          x: 20
-          y: 19
+          pos: [20, 19]       # x, y in % des Bildes
           camera: 0          # antippen öffnet cameras[0] live
         - entity: binary_sensor.terrassentuer
           name: Terrassentür
-          x: 37
-          y: 23
+          pos: [37, 23]       # x, y in % des Bildes
           label: right       # Beschriftung rechts statt unten (above, left, right)
         - entity: camera.haustuer
-          x: 55
-          y: 82
+          pos: [55, 82]       # x, y in % des Bildes
           camera: main
 ```
 
@@ -138,6 +135,8 @@ Mehrere Ebenen gehen mit `floors`, die Karte zeigt dann Reiter:
           markers: [...]
 ```
 
+Die Lage steht in `pos: [x, y]`, jeweils in Prozent von Breite und Höhe des Bildes. Schreib nicht `y:` als eigenen Schlüssel: Home Assistant liest `y` in YAML als „true“. Die Karte versteht das zwar trotzdem, `pos` ist aber eindeutig.
+
 Ein Punkt auf einer Kamera- oder Bild-Entität (z. B. „letzte Bewegung“ einer Türstation) pulsiert zwei Minuten lang orange, nachdem sie ein neues Ereignis gemeldet hat (`recent_s` ändert die Dauer). So zählt auch eine Türstation, die vorne Bewegung erkennt, als Bewegungsmelder.
 
 ### Sichtkegel
@@ -146,8 +145,7 @@ Ein Punkt kann einen Sichtkegel bekommen. Er erscheint nur, solange der Melder B
 
 ```yaml
         - entity: binary_sensor.terrasse_links_bewegung
-          x: 20
-          y: 19
+          pos: [20, 19]       # x, y in % des Bildes
           cone:
             direction: -75   # Blickrichtung in Grad: 0 = rechts, 90 = unten, -90 = oben
             spread: 100      # Öffnungswinkel in Grad

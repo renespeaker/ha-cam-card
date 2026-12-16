@@ -207,3 +207,8 @@ test('0.1.3: Sichtkegel als SVG-Pfad', () => {
   assert.match(d, /^M50\.00 30\.00 L64\.14 44\.14 A20 20 0 0 1 35\.86 44\.14 Z$/);
   assert.match(conePath({ x: 0, y: 0, cone: { spread: 270 } }, 1), / 0 1 1 /);
 });
+
+test('0.1.4: y aus Home-Assistant-YAML (wird zu true) und pos', () => {
+  const f = houseFloors({ image: '/local/h.png', markers: [{ entity: 'a', x: 10, true: 20 }, { entity: 'b', pos: [30, 40] }, { entity: 'c', left: 5, top: 6 }] });
+  assert.deepEqual(f[0].markers.map((m) => [m.x, m.y]), [[10, 20], [30, 40], [5, 6]]);
+});
