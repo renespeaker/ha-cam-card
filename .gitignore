@@ -1,0 +1,3 @@
+node_modules/
+*.local.yaml
+go2rtc.yaml
