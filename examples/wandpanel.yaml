@@ -34,6 +34,7 @@ cards:
     motion:
       name: Bewegung
       camera: camera.doorstation_GERAETE_ID_letzte_bewegung
+      image: image.eingang_doorstation_GERAETE_ID_letzte_bewegung
     cameras:
       - name: Terrasse links
         stream: terrasse_links
