@@ -212,3 +212,16 @@ test('0.1.4: y aus Home-Assistant-YAML (wird zu true) und pos', () => {
   const f = houseFloors({ image: '/local/h.png', markers: [{ entity: 'a', x: 10, true: 20 }, { entity: 'b', pos: [30, 40] }, { entity: 'c', left: 5, top: 6 }] });
   assert.deepEqual(f[0].markers.map((m) => [m.x, m.y]), [[10, 20], [30, 40], [5, 6]]);
 });
+
+test('todayEvents: Bild-Entität als stamp zählt jede neue Uhrzeit, Neustart nicht', () => {
+  const now = new Date('2026-12-16T18:00:00+01:00');
+  const h = { 'image.x': [
+    { s: '2026-12-15T20:00:00+00:00', lu: Date.parse('2026-12-16T00:00:00+01:00') / 1000 },
+    { s: '2026-12-16T15:30:00+00:00', lu: Date.parse('2026-12-16T16:30:00+01:00') / 1000 },
+    { s: 'unavailable', lu: Date.parse('2026-12-16T16:40:00+01:00') / 1000 },
+    { s: '2026-12-16T15:30:00+00:00', lu: Date.parse('2026-12-16T16:41:00+01:00') / 1000 },
+  ] };
+  const ev = todayEvents(h, { 'image.x': 'stamp' }, now);
+  assert.equal(ev.length, 1);
+  assert.equal(ev[0].kind, 'motion');
+});

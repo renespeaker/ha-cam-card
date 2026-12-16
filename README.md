@@ -90,7 +90,7 @@ cards:
         name: Terrasse links
       - entity: binary_sensor.terrasse_rechts_bewegung
         name: Terrasse rechts
-      - entity: camera.tuerstation_letzte_bewegung
+      - entity: image.tuerstation_letzte_bewegung   # Bild-Entität: jedes neue Bild = Bewegung
         name: Haustür
       - entity: binary_sensor.terrassentuer
         name: Terrassentür

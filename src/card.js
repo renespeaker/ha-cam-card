@@ -15,7 +15,7 @@ import {
   conePath,
 } from './logic.js';
 
-const VERSION = '0.1.5';
+const VERSION = '0.1.6';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -572,8 +572,8 @@ class HaCamCard extends HTMLElement {
       const k = this._kind(s);
       const domain = String(s.entity).split('.')[0];
       if (k === 'motion') kinds[s.entity] = 'motion';
-      // Ereignis-Entitäten (z. B. event.…_motion der Türstation) tragen die Uhrzeit als Zustand: jede neue Uhrzeit = eine Bewegung.
-      else if (k === 'event' && domain === 'event') kinds[s.entity] = 'stamp';
+      // Ereignis- und Bild-Entitäten (z. B. event.…_motion oder image.…_letzte_bewegung der Türstation) tragen die Uhrzeit als Zustand: jede neue Uhrzeit = eine Bewegung.
+      else if (k === 'event' && (domain === 'event' || domain === 'image')) kinds[s.entity] = 'stamp';
     }
     const ring = this._config.doorbell;
     if (ring && ring.image) kinds[ring.image] = 'ring';

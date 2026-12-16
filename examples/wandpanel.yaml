@@ -48,7 +48,7 @@ cards:
         name: Terrasse links
       - entity: binary_sensor.terrasse_rechts_bewegung
         name: Terrasse rechts
-      - entity: camera.doorstation_GERAETE_ID_letzte_bewegung
+      - entity: image.eingang_doorstation_GERAETE_ID_letzte_bewegung
         name: Haustür
         kind: event
       - entity: binary_sensor.tur_terrasse_contact
@@ -82,7 +82,7 @@ cards:
           pos: [62, 27]
           label: right
           cone: {direction: 80, spread: 50, length: 25}
-        - entity: camera.doorstation_GERAETE_ID_letzte_bewegung
+        - entity: image.eingang_doorstation_GERAETE_ID_letzte_bewegung
           name: Haustür
           icon: mdi:motion-sensor
           pos: [50.2, 63]
