@@ -15,7 +15,7 @@ import {
   conePath,
 } from './logic.js';
 
-const VERSION = '0.1.3';
+const VERSION = '0.1.4';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;

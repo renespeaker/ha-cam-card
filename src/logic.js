@@ -249,6 +249,18 @@ export function hideCredentials(url) {
 }
 
 /** Hausansicht aus der Konfiguration: entweder { image, markers } oder { floors: [{ name, image, markers }] }. */
+/**
+ * Lage eines Punkts lesen. Home Assistant liest YAML nach Version 1.1: Dort wird der Schlüssel `y` zu `true`.
+ * Darum auch `true`, `top`/`left` und `pos: [x, y]` annehmen.
+ */
+function markerPos(m) {
+  if (!m) return m;
+  const pos = Array.isArray(m.pos) ? m.pos : null;
+  const x = pos ? pos[0] : m.x ?? m.left;
+  const y = pos ? pos[1] : m.y ?? m.true ?? m.top;
+  return { ...m, x, y };
+}
+
 export function houseFloors(house) {
   if (!house) return [];
   const list = Array.isArray(house.floors) ? house.floors : house.image ? [{ name: house.name || 'EG', image: house.image, markers: house.markers }] : [];
@@ -258,6 +270,7 @@ export function houseFloors(house) {
       name: f.name || `Ebene ${i + 1}`,
       image: f.image,
       markers: (f.markers || [])
+        .map(markerPos)
         .filter((m) => m && m.entity && Number.isFinite(Number(m.x)) && Number.isFinite(Number(m.y)))
         .map((m) => ({ ...m, x: Math.min(100, Math.max(0, Number(m.x))), y: Math.min(100, Math.max(0, Number(m.y))), ...(m.camera !== undefined ? { camera: String(m.camera) } : {}) })),
     }));
