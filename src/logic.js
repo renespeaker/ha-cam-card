@@ -111,7 +111,8 @@ export function overview(items, states, now, ring = null) {
     .filter((r) => r.st && r.st.state !== 'unavailable' && r.st.state !== 'unknown');
   const open = rows.filter((r) => r.k === 'opening' && isOn(r.st.state))
     .sort((a, b) => eventTime(a.st) - eventTime(b.st));
-  const moving = rows.filter((r) => r.k === 'motion' && r.st.state === 'on');
+  const nowMs = new Date(now).getTime();
+  const moving = rows.filter((r) => (r.k === 'motion' && r.st.state === 'on') || (r.k === 'event' && nowMs - eventTime(r.st) < 120000));
   const motions = rows.filter((r) => r.k === 'motion').sort((a, b) => eventTime(b.st) - eventTime(a.st));
   const doors = rows.filter((r) => r.k === 'opening');
 
@@ -258,5 +259,11 @@ export function markerState(marker, state, now) {
   const r = sensorRow(marker, state, now);
   if (r.kind === 'motion' && r.active) return { kind: r.kind, tone: 'motion', label: `Bewegung ${clock(eventTime(state), now)}` };
   if (r.kind === 'opening') return { kind: r.kind, tone: r.active ? 'bad' : 'good', label: r.active ? `${marker.name ? `${marker.name} ` : ''}offen` : '' };
+  if (r.kind === 'event') {
+    // Kamera- oder Bild-Entität (z. B. „letzte Bewegung“ der Türstation): ein frisches Ereignis zählt als Bewegung.
+    const t = eventTime(state);
+    const fresh = t && new Date(now).getTime() - t < (marker.recent_s || 120) * 1000;
+    return { kind: fresh ? 'motion' : r.kind, tone: fresh ? 'motion' : '', label: fresh ? `Bewegung ${clock(t, now)}` : '' };
+  }
   return { kind: r.kind, tone: '', label: '' };
 }

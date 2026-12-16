@@ -167,4 +167,9 @@ test('Punkt in der Hausansicht', () => {
   assert.deepEqual(m, { kind: 'motion', tone: 'motion', label: 'Bewegung 07:31' });
   assert.equal(markerState({ entity: 'binary_sensor.d', name: 'Tor' }, st('binary_sensor.d', 'on', 3, { device_class: 'garage_door' }), now).label, 'Tor offen');
   assert.equal(markerState({ entity: 'binary_sensor.d' }, st('binary_sensor.d', 'off', 3, { device_class: 'door' }), now).tone, 'good');
+  const cam = (m) => ({ entity_id: 'camera.letzte_bewegung', state: 'idle', last_changed: min(m), last_updated: min(m), attributes: {} });
+  assert.deepEqual(markerState({ entity: 'camera.letzte_bewegung' }, cam(1), now), { kind: 'motion', tone: 'motion', label: 'Bewegung 07:43' });
+  assert.equal(markerState({ entity: 'camera.letzte_bewegung' }, cam(5), now).tone, '');
+  const o = overview([{ entity: 'camera.letzte_bewegung', name: 'Haustür' }], { 'camera.letzte_bewegung': cam(1) }, now);
+  assert.equal(o.title, 'Bewegung Haustür');
 });

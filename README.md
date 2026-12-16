@@ -138,6 +138,8 @@ Mehrere Ebenen gehen mit `floors`, die Karte zeigt dann Reiter:
           markers: [...]
 ```
 
+Ein Punkt auf einer Kamera- oder Bild-Entität (z. B. „letzte Bewegung“ einer Türstation) pulsiert zwei Minuten lang orange, nachdem sie ein neues Ereignis gemeldet hat (`recent_s` ändert die Dauer). So zählt auch eine Türstation, die vorne Bewegung erkennt, als Bewegungsmelder.
+
 `camera` kann `main`, `motion`, `ring` oder die Nummer einer Kamera aus `cameras` sein. Punkte ohne `camera` öffnen beim Antippen das Info-Fenster der Entität.
 
 ## Weitere Einstellungen
