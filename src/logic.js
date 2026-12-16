@@ -76,9 +76,10 @@ export function sensorRow(item, state, now) {
   const kind = kindOf(item.entity, state, item.kind);
   const t = eventTime(state);
   const row = { kind, tone: '', word: '', sub: '', active: false };
-  if (!state || state.state === 'unavailable' || state.state === 'unknown') {
-    return { ...row, word: 'nicht erreichbar', tone: 'mu', sub: '' };
-  }
+  // Drei Fälle auseinanderhalten, damit man weiß, wo man suchen muss.
+  if (!state) return { ...row, word: 'fehlt', tone: 'mu', sub: 'Entität nicht gefunden', missing: true };
+  if (state.state === 'unavailable') return { ...row, word: 'nicht erreichbar', tone: 'mu', sub: 'Gerät offline' };
+  if (state.state === 'unknown') return { ...row, word: 'kein Wert', tone: 'mu', sub: 'noch nichts gemeldet' };
   if (kind === 'motion') {
     row.active = state.state === 'on';
     row.word = row.active ? 'Bewegung' : 'ruhig';
@@ -106,7 +107,7 @@ export function sensorRow(item, state, now) {
  * Gesamtlage für die Kopfzeile.
  * items: [{ entity, name, kind? }], states: hass.states, ring: Zeitpunkt des letzten Klingelns
  */
-export function overview(items, states, now, ring = null) {
+export function overview(items, states, now, ring = null, events = null) {
   const rows = items.map((it) => ({ ...it, st: states[it.entity], k: kindOf(it.entity, states[it.entity], it.kind) }))
     .filter((r) => r.st && r.st.state !== 'unavailable' && r.st.state !== 'unknown');
   const open = rows.filter((r) => r.k === 'opening' && isOn(r.st.state))
@@ -118,7 +119,12 @@ export function overview(items, states, now, ring = null) {
 
   const parts = [];
   if (doors.length && !open.length) parts.push('Alle Türen zu');
-  if (motions.length && !moving.length) {
+  if (!moving.length && Array.isArray(events)) {
+    // Aus dem Verlauf: der letzte echte Wechsel auf „Bewegung“. last_changed allein zeigt nach einem Neustart die Startzeit.
+    const last = events.filter((e) => e.kind === 'motion').pop();
+    const it = last && items.find((i) => i.entity === last.entity);
+    if (last) parts.push(`letzte Bewegung ${(it && it.name) || ''} ${ago(last.t, now)}`.replace(/\s+/g, ' '));
+  } else if (motions.length && !moving.length) {
     const m = motions[0];
     parts.push(`letzte Bewegung ${m.name} ${ago(eventTime(m.st), now)}`);
   }
@@ -153,17 +159,20 @@ export function todayEvents(history, kinds, now) {
     const kind = kinds[id];
     if (!kind || !Array.isArray(list)) continue;
     let prev = null;
+    let seen = null; // letzter gültiger Wert, damit ein Neustart (unavailable → alter Wert) nicht als neues Ereignis zählt
     list.forEach((e, i) => {
       const s = e.s !== undefined ? e.s : e.state;
       let t = e.lc !== undefined ? e.lc : e.lu !== undefined ? e.lu : Date.parse(e.last_changed || e.last_updated);
       if (typeof t === 'number' && t < 1e11) t *= 1000; // Sekunden → Millisekunden
       if (kind === 'motion') {
         if (s === 'on' && prev !== 'on' && t >= start) out.push({ t, kind, entity: id });
-      } else if (kind === 'ring') {
-        // Bild-Entität: jeder neue Zustand ist ein neues Bild, der erste Eintrag ist der Stand vor Mitternacht.
+      } else if (kind === 'ring' || kind === 'stamp') {
+        // Bild- oder Ereignis-Entität: jeder neue Zustand ist ein neues Bild, der erste Eintrag ist der Stand vor Mitternacht.
         const ts = Date.parse(s);
         const when = Number.isNaN(ts) ? t : ts;
-        if (i > 0 && s !== prev && s !== 'unavailable' && s !== 'unknown' && when >= start) out.push({ t: when, kind, entity: id });
+        const valid = s !== 'unavailable' && s !== 'unknown' && s != null;
+        if (valid && i > 0 && s !== seen && when >= start) out.push({ t: when, kind: kind === 'stamp' ? 'motion' : kind, entity: id });
+        if (valid) seen = s;
       }
       prev = s;
     });
