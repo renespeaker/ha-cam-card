@@ -140,6 +140,20 @@ Mehrere Ebenen gehen mit `floors`, die Karte zeigt dann Reiter:
 
 Ein Punkt auf einer Kamera- oder Bild-Entität (z. B. „letzte Bewegung“ einer Türstation) pulsiert zwei Minuten lang orange, nachdem sie ein neues Ereignis gemeldet hat (`recent_s` ändert die Dauer). So zählt auch eine Türstation, die vorne Bewegung erkennt, als Bewegungsmelder.
 
+### Sichtkegel
+
+Ein Punkt kann einen Sichtkegel bekommen. Er erscheint nur, solange der Melder Bewegung meldet, und verblasst vom Melder nach außen:
+
+```yaml
+        - entity: binary_sensor.terrasse_links_bewegung
+          x: 20
+          y: 19
+          cone:
+            direction: -75   # Blickrichtung in Grad: 0 = rechts, 90 = unten, -90 = oben
+            spread: 100      # Öffnungswinkel in Grad
+            length: 13       # Reichweite in % der Bildbreite
+```
+
 `camera` kann `main`, `motion`, `ring` oder die Nummer einer Kamera aus `cameras` sein. Punkte ohne `camera` öffnen beim Antippen das Info-Fenster der Entität.
 
 ## Weitere Einstellungen
