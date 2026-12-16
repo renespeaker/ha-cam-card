@@ -173,3 +173,28 @@ test('Punkt in der Hausansicht', () => {
   const o = overview([{ entity: 'camera.letzte_bewegung', name: 'Haustür' }], { 'camera.letzte_bewegung': cam(1) }, now);
   assert.equal(o.title, 'Bewegung Haustür');
 });
+
+test('0.1.2: fehlende, offline und leere Sensoren unterscheiden', () => {
+  assert.equal(sensorRow({ entity: 'binary_sensor.x' }, undefined, now).word, 'fehlt');
+  assert.equal(sensorRow({ entity: 'binary_sensor.x' }, st('binary_sensor.x', 'unavailable', 3), now).word, 'nicht erreichbar');
+  assert.equal(sensorRow({ entity: 'binary_sensor.x' }, st('binary_sensor.x', 'unknown', 3), now).word, 'kein Wert');
+});
+
+test('0.1.2: Ereignis-Entität zählt als Bewegung, Neustart zählt nicht als Klingeln', () => {
+  const sec = (h, m) => new Date(`2026-12-16T${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}:00+01:00`).getTime() / 1000;
+  const iso = (h, m) => new Date(sec(h, m) * 1000).toISOString();
+  const hist = {
+    'event.tuer_motion': [{ s: iso(5, 0), lu: sec(0, 0) }, { s: iso(6, 20), lu: sec(6, 20) }, { s: iso(7, 2), lu: sec(7, 2) }],
+    'image.klingel': [{ s: iso(6, 0), lu: sec(0, 0) }, { s: 'unavailable', lu: sec(7, 10) }, { s: iso(6, 0), lu: sec(7, 11) }],
+  };
+  const ev = todayEvents(hist, { 'event.tuer_motion': 'stamp', 'image.klingel': 'ring' }, now);
+  assert.deepEqual(ev.map((e) => [e.kind, new Date(e.t).getHours(), new Date(e.t).getMinutes()]), [['motion', 6, 20], ['motion', 7, 2]]);
+});
+
+test('0.1.2: Kopfzeile nimmt die letzte Bewegung aus dem Verlauf', () => {
+  const items = [{ entity: 'binary_sensor.garage', name: 'Garage', kind: 'motion' }];
+  const states = { 'binary_sensor.garage': st('binary_sensor.garage', 'off', 1) };
+  assert.match(overview(items, states, now, null, [{ t: now.getTime() - 40 * 60000, kind: 'motion', entity: 'binary_sensor.garage' }]).sub, /letzte Bewegung Garage vor 40 Min\./);
+  assert.doesNotMatch(overview(items, states, now, null, []).sub, /letzte Bewegung/);
+  assert.match(overview(items, states, now, null, null).sub, /letzte Bewegung Garage vor 1 Min\./);
+});

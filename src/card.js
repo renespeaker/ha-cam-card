@@ -14,7 +14,7 @@ import {
   markerState,
 } from './logic.js';
 
-const VERSION = '0.1.1';
+const VERSION = '0.1.2';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -149,6 +149,8 @@ button.tab.on{background:var(--text);color:var(--card);border-color:var(--text)}
 @keyframes pulse{0%{box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 3px color-mix(in srgb,var(--motion) 50%,transparent)}100%{box-shadow:0 0 0 3px rgba(255,255,255,.95),0 0 0 24px transparent}}
 .mk.good .pt{background:var(--good)}
 .mk.bad .pt{background:var(--bad)}
+.hmiss{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;text-align:center;padding:24px;color:var(--muted);font-size:13px}
+.hmiss b{color:var(--text);font-size:15px}.hmiss span{font-family:ui-monospace,monospace;font-size:12px}.hmiss small{font-size:12px;line-height:1.5;word-break:break-all}
 .hnote{position:absolute;left:8px;bottom:8px;font-size:11px;color:#16202A;background:rgba(255,255,255,.88);padding:3px 7px;border-radius:6px}
 .chips{display:grid;grid-template-columns:1fr 1fr;gap:6px 10px}
 .chip{display:flex;align-items:center;gap:8px;background:var(--inner);border-radius:9px;padding:6px 8px;height:44px;min-width:0}
@@ -284,25 +286,51 @@ class HaCamCard extends HTMLElement {
         ${mot ? `<div class="cam" data-pane="motion" data-cam="motion"><div class="ts">Bild · antippen für live</div></div>` : ''}</div>` : ''}
       ${cams.map((cam, i) => camCard(`c${i + 1}`, cam, i)).join('')}
       <div class="card sens"><div class="hd"><h2>${this._floors.length ? esc((c.house && c.house.title) || 'Haus · wo ist was los') : 'Türen und Bewegung'}</h2><span class="r">${this._floors.length > 1 ? `<span class="tabs">${this._floors.map((f, i) => `<button class="tab${i ? '' : ' on'}" data-floor="${i}">${esc(f.name)}</button>`).join('')}</span>` : this._floors.length ? '' : 'Zustand · seit'}</span></div>
-        ${this._floors.length ? '<div class="house" id="house"><img id="himg" alt=""><div id="marks"></div><span class="hnote">Kamera antippen = live</span></div><div class="chips" id="srows"></div>' : '<div id="srows"></div>'}</div>
+        ${this._floors.length ? '<div class="house" id="house"><img id="himg" alt=""><div class="hmiss" id="hmiss" hidden></div><div id="marks"></div><span class="hnote">Kamera antippen = live</span></div><div class="chips" id="srows"></div>' : '<div id="srows"></div>'}</div>
       <div class="over" id="over" hidden><div class="ohd"><b id="otitle"></b><span class="mu" id="osub"></span><button class="x" id="oclose">${svg(I.close)}Schließen</button></div><div class="cam" id="ocam"></div></div>
     </div>`;
 
     const root = this.shadowRoot;
     const $ = (id) => root.getElementById(id);
     this._el = { stage: root.querySelector('.stage'), head: $('head'), badge: $('badge'), ttl: $('ttl'), sub: $('sub'), cnt: $('cnt'), tl: $('tl'), mpill: $('mpill'), mclock: $('mclock'),
-      ev: $('ev'), evago: $('evago'), rtab: $('rtab'), mtab: $('mtab'), thumbs: $('thumbs'), himg: $('himg'), marks: $('marks'), srows: $('srows'), over: $('over'), otitle: $('otitle'), osub: $('osub'), ocam: $('ocam') };
+      ev: $('ev'), evago: $('evago'), rtab: $('rtab'), mtab: $('mtab'), thumbs: $('thumbs'), himg: $('himg'), hmiss: $('hmiss'), marks: $('marks'), srows: $('srows'), over: $('over'), otitle: $('otitle'), osub: $('osub'), ocam: $('ocam') };
     this._cams = { main, ring: ring && { camera: ring.camera, image: ring.image, view: 'picture', name: ring.name || 'Letztes Klingeln' }, motion: mot && { ...mot, view: 'picture' } };
     cams.forEach((cam, i) => (this._cams[i] = cam));
 
     this._lives = [];
     this._pictures = [];
+    // Die WebRTC-Karte wird von Home Assistant oft erst nach dieser Karte geladen: dann warten und neu aufbauen.
+    this._noRtc = !customElements.get('webrtc-camera');
+    if (this._noRtc && customElements.whenDefined) {
+      const gen = (this._gen = (this._gen || 0) + 1);
+      customElements.whenDefined('webrtc-camera').then(() => {
+        if (gen !== this._gen || !this._started) return;
+        this._teardown();
+        this._start();
+      });
+      clearTimeout(this._rtcT);
+      this._rtcT = setTimeout(() => { if (gen === this._gen && this._started) { this._rtcLate = true; this._queue(); this._noRtcText(); } }, 15000);
+    }
     root.querySelectorAll('.stage > .card [data-cam]').forEach((box) => this._mount(box, this._cams[box.dataset.cam], { muted: true }));
 
     root.addEventListener('click', (ev) => this._onClick(ev));
     root.querySelectorAll('.btn.hold').forEach((b) => this._wireHold(b));
     root.querySelectorAll('.light').forEach((l) => this._wireLight(l));
     $('oclose').addEventListener('click', () => this._closeFull());
+    if (this._el.himg) {
+      const img = this._el.himg;
+      img.addEventListener('load', () => { this._el.hmiss.hidden = true; img.style.visibility = ''; });
+      img.addEventListener('error', () => {
+        const src = img.dataset.src || '';
+        const url = new URL(src, location.href).href;
+        this._el.hmiss.hidden = false;
+        img.style.visibility = 'hidden';
+        this._el.hmiss.innerHTML = `<b>Hausbild lädt nicht</b><span>${esc(src)}</span><small>Zum Prüfen im Browser öffnen:<br>${esc(url)}<br>/local/… ist der Ordner /config/www.</small>`;
+        // Später noch einmal versuchen, ohne Zwischenspeicher.
+        clearTimeout(this._himgT);
+        this._himgT = setTimeout(() => img.setAttribute('src', `${src}${src.includes('?') ? '&' : '?'}v=${Date.now()}`), 60000);
+      });
+    }
 
     this._rings = this._loadRings();
     this._events = [];
@@ -339,6 +367,8 @@ class HaCamCard extends HTMLElement {
     clearTimeout(this._histT);
     clearTimeout(this._fullT);
     clearTimeout(this._evT);
+    clearTimeout(this._rtcT);
+    clearTimeout(this._himgT);
   }
 
   // ---------- Kamerabilder ----------
@@ -369,13 +399,18 @@ class HaCamCard extends HTMLElement {
     if (!el) {
       const n = document.createElement('div');
       n.className = 'none';
-      n.textContent = cam.stream ? 'Für go2rtc-Streams wird die Karte „WebRTC Camera“ gebraucht.' : 'Keine Kamera eingetragen';
+      n.textContent = cam.stream ? (this._rtcLate ? 'WebRTC Camera nicht gefunden. In HACS installieren und als Ressource eintragen, dann Seite neu laden.' : 'Livebild wird geladen …') : 'Keine Kamera eingetragen';
+      if (cam.stream) n.dataset.rtc = '1';
       box.prepend(n);
       return null;
     }
     el.classList.add('live');
     box.prepend(el);
     return el;
+  }
+
+  _noRtcText() {
+    this.shadowRoot.querySelectorAll('.none[data-rtc]').forEach((n) => { n.textContent = 'WebRTC Camera nicht gefunden. In HACS installieren und als Ressource eintragen, dann Seite neu laden.'; });
   }
 
   _setPicture(img, force = false) {
@@ -528,7 +563,13 @@ class HaCamCard extends HTMLElement {
     const h = this._hass;
     if (!h || !h.callWS || !this._config.timeline) return;
     const kinds = {};
-    for (const s of this._sensors) if (this._kind(s) === 'motion') kinds[s.entity] = 'motion';
+    for (const s of this._sensors) {
+      const k = this._kind(s);
+      const domain = String(s.entity).split('.')[0];
+      if (k === 'motion') kinds[s.entity] = 'motion';
+      // Ereignis-Entitäten (z. B. event.…_motion der Türstation) tragen die Uhrzeit als Zustand: jede neue Uhrzeit = eine Bewegung.
+      else if (k === 'event' && domain === 'event') kinds[s.entity] = 'stamp';
+    }
     const ring = this._config.doorbell;
     if (ring && ring.image) kinds[ring.image] = 'ring';
     const ids = Object.keys(kinds);
@@ -538,10 +579,13 @@ class HaCamCard extends HTMLElement {
     try {
       const res = await h.callWS({ type: 'history/history_during_period', start_time: start.toISOString(), entity_ids: ids, minimal_response: true, no_attributes: true, significant_changes_only: false });
       this._events = todayEvents(res, kinds, new Date());
-      this._queue();
+      this._histErr = '';
+      this._histOk = true;
     } catch (e) {
       console.warn('ha-cam-card: Verlauf nicht lesbar', e);
+      this._histErr = (e && (e.message || e.code)) || 'Fehler';
     }
+    this._queue();
   }
 
   _kind(s) {
@@ -613,7 +657,7 @@ class HaCamCard extends HTMLElement {
 
     // Kopf
     const ring = this._ringTime();
-    const ov = overview(this._sensors, h.states, now, ring);
+    const ov = overview(this._sensors, h.states, now, ring, this._histOk ? this._events : null);
     e.head.dataset.level = ov.level;
     e.badge.innerHTML = svg(ov.level === 'good' ? I.shield : ov.level === 'bad' ? I.alert : I.walk);
     e.ttl.textContent = ov.title;
@@ -622,7 +666,7 @@ class HaCamCard extends HTMLElement {
       const evs = this._events.filter((x) => x.t >= new Date(now).setHours(0, 0, 0, 0));
       const nMot = evs.filter((x) => x.kind === 'motion').length;
       const nRing = evs.filter((x) => x.kind === 'ring').length;
-      e.cnt.innerHTML = `<span class="pill motion"><i></i>${nMot} ${nMot === 1 ? 'Bewegung' : 'Bewegungen'}</span> ${c.doorbell && c.doorbell.image ? `<span class="pill ring">${svg(I.bell)}${nRing}× Klingel</span>` : ''}`;
+      e.cnt.innerHTML = this._histErr ? `<span class="pill bad" title="${esc(this._histErr)}">Verlauf nicht lesbar</span>` : `<span class="pill motion"><i></i>${nMot} ${nMot === 1 ? 'Bewegung' : 'Bewegungen'}</span> ${c.doorbell && c.doorbell.image ? `<span class="pill ring">${svg(I.bell)}${nRing}× Klingel</span>` : ''}`;
       e.tl.innerHTML = evs.map((x) => `<i class="${x.kind}" style="left:${(dayFraction(x.t, now) * 100).toFixed(2)}%"></i>`).join('') + `<div class="now" style="left:${(dayFraction(now, now) * 100).toFixed(2)}%"></div>`;
       e.cnt.querySelectorAll('.ic').forEach((i) => { i.style.width = '13px'; i.style.height = '13px'; });
     }
@@ -688,7 +732,7 @@ class HaCamCard extends HTMLElement {
     });
     if (this._floors.length) {
       const f = this._floors[Math.min(this._floor, this._floors.length - 1)];
-      if (e.himg.getAttribute('src') !== f.image) e.himg.setAttribute('src', f.image);
+      if (e.himg.dataset.src !== f.image) { e.himg.dataset.src = f.image; e.himg.setAttribute('src', f.image); }
       e.marks.innerHTML = f.markers.map((m) => {
         const st = h.states[m.entity];
         const mk = markerState(m, st, now);
