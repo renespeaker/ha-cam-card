@@ -1096,7 +1096,7 @@ if (!customElements.get('ha-cam-card')) {
   window.customCards = window.customCards || [];
   window.customCards.push({
     type: 'ha-cam-card',
-    name: 'Kamerakarte fürs Wall Panel',
+    name: 'ha-cam-card',
     description: 'Haustür live, Klingel, letzte Bewegung, zwei weitere Kameras mit Licht und alle Türen und Bewegungsmelder auf einer Seite.',
   });
   console.info(`%c ha-cam-card ${VERSION} `, 'background:#F2B544;color:#0F1418;border-radius:3px');
