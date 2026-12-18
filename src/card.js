@@ -15,7 +15,7 @@ import {
   conePath,
 } from './logic.js';
 
-const VERSION = '0.1.7';
+const VERSION = '0.1.8';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -57,9 +57,9 @@ const icon = (mdi, fallback) => (mdi ? `<ha-icon class="ic" icon="${esc(mdi)}"><
 const STYLE = `
 :host{display:block;position:relative;overflow:hidden;box-sizing:border-box;font-family:Inter,Roboto,system-ui,sans-serif;background:var(--bg);
   --bg:#F2F4F6;--card:#FFFFFF;--inner:#EEF1F4;--line:#D9DFE5;--text:#16202A;--muted:#55626E;--border:#B5C0CA;
-  --accent:#F2B544;--good:#1E9E7A;--warn:#C98A00;--bad:#D64545;--motion:#E07B39;--cam:#0B1015}
+  --accent:#F2B544;--good:#1E9E7A;--warn:#C98A00;--bad:#D64545;--motion:#E07B39;--ring:#2563EB;--cam:#0B1015}
 :host([data-theme="dark"]){--bg:#0F1418;--card:#182028;--inner:#1F2933;--line:#26313B;--text:#E8EEF2;--muted:#9AA8B4;--border:#33414D;
-  --good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--motion:#FF9F5A}
+  --good:#5FD4B1;--warn:#F2B544;--bad:#FF6B6B;--motion:#FF9F5A;--ring:#6EA8FF}
 *{box-sizing:border-box}
 .stage{position:absolute;left:0;top:0;width:${DESIGN_W}px;height:${DESIGN_H}px;transform-origin:0 0;padding:16px;display:grid;gap:12px;
   grid-template-columns:384px 384px 456px;grid-template-rows:112px 256px 256px minmax(0,1fr);
@@ -78,7 +78,7 @@ h2 .ic{width:16px;height:16px;--mdc-icon-size:16px}
 .pill.motion{background:color-mix(in srgb,var(--motion) 18%,transparent);color:var(--motion)}
 .pill.good{background:color-mix(in srgb,var(--good) 16%,transparent);color:var(--good)}
 .pill.bad{background:color-mix(in srgb,var(--bad) 16%,transparent);color:var(--bad)}
-.pill.ring{background:color-mix(in srgb,var(--accent) 20%,transparent);color:var(--warn)}
+.pill.ring{background:color-mix(in srgb,var(--ring) 16%,transparent);color:var(--ring)}
 button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
 .btn{height:44px;border:1.5px solid var(--border);border-radius:10px;display:inline-flex;align-items:center;gap:8px;padding:0 16px;font-size:14px;font-weight:600;color:var(--text);background:var(--card);position:relative;overflow:hidden;white-space:nowrap}
 .btn.primary{background:var(--text);color:var(--card);border-color:var(--text)}
@@ -101,9 +101,11 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .today .hd{min-height:20px;gap:8px}
 .today h2{font-size:11px}
 .tl{position:relative;height:26px;margin-top:5px;border-radius:6px;background:color-mix(in srgb,var(--line) 55%,transparent)}
-.tl i{position:absolute;top:5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--motion);opacity:.85}
-.tl i.ring{background:var(--accent);width:6px;height:20px;top:3px;margin-left:-3px;opacity:1}
-.tl .now{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--text);border-radius:1px}
+.tl i{position:absolute;top:5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--motion);opacity:.55}
+.tl i.ring{background:var(--ring);width:4px;height:34px;top:-4px;margin-left:-2px;opacity:1;z-index:2;box-shadow:0 0 0 1.5px var(--card)}
+.tl i.ring b{position:absolute;left:50%;top:-10px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--ring);box-shadow:0 0 0 2px var(--card);display:flex;align-items:center;justify-content:center}
+.tl i.ring b .ic{width:12px;height:12px;fill:#fff}
+.tl .now{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--muted);border-radius:1px;z-index:1}
 .tlx{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
 
 /* Kameras */
@@ -132,6 +134,8 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .ringbox.single .thumbs{display:none}
 button.tab{height:28px;padding:0 11px;border-radius:999px;border:1.5px solid var(--border);background:transparent;font-size:12px;font-weight:600;color:var(--text);white-space:nowrap}
 button.tab.on{background:var(--text);color:var(--card);border-color:var(--text)}
+button.tab.ring{border-color:var(--ring);color:var(--ring)}
+button.tab.ring.on{background:var(--ring);color:var(--card);border-color:var(--ring)}
 .tabs{display:flex;gap:5px}
 .ev [data-pane]{display:none;flex:1;min-height:0}
 .ev[data-show="ring"] [data-pane="ring"],.ev[data-show="motion"] [data-pane="motion"]{display:flex}
@@ -285,7 +289,7 @@ class HaCamCard extends HTMLElement {
         <div class="cam" data-cam="main"><div class="tag"><i></i>LIVE</div><div class="fs">${svg(I.full)}</div><div class="ts num" id="mclock"></div></div>
         <div class="row">${normal.join('')}${talk}<span class="hint">Antippen: Vollbild mit Ton</span><span class="sp"></span>${right.join('')}</div>
       </div>
-      ${ring || mot ? `<div class="card ringc ev" id="ev" data-show="${ring ? 'ring' : 'motion'}"><div class="hd"><div class="tabs">${ring ? `<button class="tab${ring ? ' on' : ''}" data-ev="ring" id="rtab">${esc(ring.name || 'Klingel')}</button>` : ''}${mot ? `<button class="tab${ring ? '' : ' on'}" data-ev="motion" id="mtab">${esc(mot.name || 'Bewegung')}</button>` : ''}</div><span class="r num" id="evago"></span></div>
+      ${ring || mot ? `<div class="card ringc ev" id="ev" data-show="${ring ? 'ring' : 'motion'}"><div class="hd"><div class="tabs">${ring ? `<button class="tab ring${ring ? ' on' : ''}" data-ev="ring" id="rtab">${esc(ring.name || 'Klingel')}</button>` : ''}${mot ? `<button class="tab${ring ? '' : ' on'}" data-ev="motion" id="mtab">${esc(mot.name || 'Bewegung')}</button>` : ''}</div><span class="r num" id="evago"></span></div>
         ${ring ? `<div class="ringbox" data-pane="ring"><div class="cam" data-cam="ring"><div class="ts">Schnappschuss</div></div><div class="thumbs" id="thumbs"></div></div>` : ''}
         ${mot ? `<div class="cam" data-pane="motion" data-cam="motion"><div class="ts">Bild · antippen für live</div></div>` : ''}</div>` : ''}
       ${cams.map((cam, i) => camCard(`c${i + 1}`, cam, i)).join('')}
@@ -672,7 +676,9 @@ class HaCamCard extends HTMLElement {
       const nMot = evs.filter((x) => x.kind === 'motion').length;
       const nRing = evs.filter((x) => x.kind === 'ring').length;
       e.cnt.innerHTML = this._histErr ? `<span class="pill bad" title="${esc(this._histErr)}">Verlauf nicht lesbar</span>` : `<span class="pill motion"><i></i>${nMot} ${nMot === 1 ? 'Bewegung' : 'Bewegungen'}</span> ${c.doorbell && c.doorbell.image ? `<span class="pill ring">${svg(I.bell)}${nRing}× Klingel</span>` : ''}`;
-      e.tl.innerHTML = evs.map((x) => `<i class="${x.kind}" style="left:${(dayFraction(x.t, now) * 100).toFixed(2)}%"></i>`).join('') + `<div class="now" style="left:${(dayFraction(now, now) * 100).toFixed(2)}%"></div>`;
+      const bar = (x) => `<i class="${x.kind}" style="left:${(dayFraction(x.t, now) * 100).toFixed(2)}%">${x.kind === 'ring' ? `<b>${svg(I.bell)}</b>` : ''}</i>`;
+      // Klingeln zuletzt zeichnen, damit sie über den Bewegungen liegen.
+      e.tl.innerHTML = evs.filter((x) => x.kind !== 'ring').map(bar).join('') + evs.filter((x) => x.kind === 'ring').map(bar).join('') + `<div class="now" style="left:${(dayFraction(now, now) * 100).toFixed(2)}%"></div>`;
       e.cnt.querySelectorAll('.ic').forEach((i) => { i.style.width = '13px'; i.style.height = '13px'; });
     }
 
