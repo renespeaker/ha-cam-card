@@ -15,7 +15,7 @@ import {
   conePath,
 } from './logic.js';
 
-const VERSION = '0.1.12';
+const VERSION = '0.1.13';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -69,6 +69,8 @@ h2{margin:0;font-size:11.5px;font-weight:700;letter-spacing:1px;text-transform:u
 .hd{display:flex;align-items:center;gap:10px;min-height:22px}
 .hd .r{margin-left:auto;white-space:nowrap;font-size:12.5px;color:var(--muted)}
 .hd .r b{color:var(--text)}
+/* Mehrere Pills nebeneinander: mittig ausrichten, sonst sitzt die Pill mit Symbol ein paar Pixel höher. */
+#cnt{display:flex;align-items:center;gap:6px}
 .ic{width:20px;height:20px;fill:currentColor;flex:none;--mdc-icon-size:20px}
 h2 .ic{width:16px;height:16px;--mdc-icon-size:16px}
 .num{font-variant-numeric:tabular-nums}
