@@ -1,4 +1,4 @@
-# Beispiel: komplette Kamera-Ansicht fürs Wall Panel (1280 × 1024), so wie sie bei uns läuft.
+# Beispiel: komplette Kamera-Ansicht fürs Wall Panel (1280 × 1024), als Vorlage.
 # Entitäten an die eigenen anpassen. GERAETE_ID = Kennung der Türstation in Home Assistant.
 # Voraussetzungen:
 #  1. Hausbild (z. B. haus-eg-2.png) liegt in /config/www
@@ -9,7 +9,7 @@
 # Lage der Punkte: pos: [x, y] in Prozent des Bildes (nicht „y:“ schreiben, HA macht daraus 'true').
 type: panel
 title: Kamera
-path: cam-2
+path: cam
 icon: mdi:video-outline
 cards:
   - type: custom:ha-cam-card
@@ -22,7 +22,7 @@ cards:
         - entity: button.doorstation_GERAETE_ID_ir
           name: Nachtsicht
           icon: mdi:lightbulb-night
-        - entity: button.doorstation_GERAETE_ID_relay_ghmrgl_1
+        - entity: button.doorstation_GERAETE_ID_relay_1
           name: Tür öffnen
           icon: mdi:lock-open-variant
           hold: true
