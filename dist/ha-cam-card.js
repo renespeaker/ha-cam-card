@@ -314,7 +314,7 @@ function markerState(marker, state, now) {
 }
 
 
-const VERSION = '0.1.11';
+const VERSION = '0.1.12';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -401,7 +401,7 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .today h2{font-size:11px}
 .tl{position:relative;height:26px;margin-top:5px;border-radius:6px;background:color-mix(in srgb,var(--line) 55%,transparent)}
 .tl i{position:absolute;top:5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--motion);opacity:.55}
-.tl i.ring{background:var(--ring);width:4px;height:22px;top:2px;margin-left:-2px;opacity:1;z-index:2;box-shadow:0 0 0 1.5px var(--card)}
+.tl i.ring{background:var(--ring);width:4px;height:16px;top:5px;margin-left:-2px;opacity:1;z-index:2;box-shadow:0 0 0 1.5px var(--card)}
 .tl .now{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--muted);border-radius:1px;z-index:1}
 .tlx{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
 
