@@ -1,4 +1,4 @@
-# Kamerakarte fÃ¼rs Wall Panel
+# Kamerakarte fürs Wall Panel
 
 Eine Kameraseite für Home Assistant, gebaut für ein Wall Panel (1280 × 1024, quer). Eine einzige Karte füllt die ganze Ansicht und beantwortet im Vorbeigehen: Ist alles ruhig, wer hat geklingelt, wo hat sich zuletzt etwas bewegt, sind die Türen zu.
 
