@@ -15,7 +15,7 @@ import {
   conePath,
 } from './logic.js';
 
-const VERSION = '0.1.9';
+const VERSION = '0.1.10';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -103,8 +103,6 @@ button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:tra
 .tl{position:relative;height:26px;margin-top:5px;border-radius:6px;background:color-mix(in srgb,var(--line) 55%,transparent)}
 .tl i{position:absolute;top:5px;width:4px;height:16px;margin-left:-2px;border-radius:2px;background:var(--motion);opacity:.55}
 .tl i.ring{background:var(--ring);width:4px;height:34px;top:-4px;margin-left:-2px;opacity:1;z-index:2;box-shadow:0 0 0 1.5px var(--card)}
-.tl i.ring b{position:absolute;left:50%;top:-10px;width:18px;height:18px;margin-left:-9px;border-radius:50%;background:var(--ring);box-shadow:0 0 0 2px var(--card);display:flex;align-items:center;justify-content:center}
-.tl i.ring b .ic{width:12px;height:12px;fill:#fff}
 .tl .now{position:absolute;top:-3px;bottom:-3px;width:2px;margin-left:-1px;background:var(--muted);border-radius:1px;z-index:1}
 .tlx{display:flex;justify-content:space-between;font-size:11px;color:var(--muted);margin-top:4px}
 
@@ -676,7 +674,7 @@ class HaCamCard extends HTMLElement {
       const nMot = evs.filter((x) => x.kind === 'motion').length;
       const nRing = evs.filter((x) => x.kind === 'ring').length;
       e.cnt.innerHTML = this._histErr ? `<span class="pill bad" title="${esc(this._histErr)}">Verlauf nicht lesbar</span>` : `<span class="pill motion"><i></i>${nMot} ${nMot === 1 ? 'Bewegung' : 'Bewegungen'}</span> ${c.doorbell && c.doorbell.image ? `<span class="pill ring">${svg(I.bell)}${nRing}× Klingel</span>` : ''}`;
-      const bar = (x) => `<i class="${x.kind}" style="left:${(dayFraction(x.t, now) * 100).toFixed(2)}%">${x.kind === 'ring' ? `<b>${svg(I.bell)}</b>` : ''}</i>`;
+      const bar = (x) => `<i class="${x.kind}" style="left:${(dayFraction(x.t, now) * 100).toFixed(2)}%"></i>`;
       // Klingeln zuletzt zeichnen, damit sie über den Bewegungen liegen.
       e.tl.innerHTML = evs.filter((x) => x.kind !== 'ring').map(bar).join('') + evs.filter((x) => x.kind === 'ring').map(bar).join('') + `<div class="now" style="left:${(dayFraction(now, now) * 100).toFixed(2)}%"></div>`;
       e.cnt.querySelectorAll('.ic').forEach((i) => { i.style.width = '13px'; i.style.height = '13px'; });
