@@ -15,13 +15,13 @@ import {
   conePath,
 } from './logic.js';
 
-const VERSION = '0.1.13';
+const VERSION = '0.1.14';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
 const PICTURE_REFRESH_MS = 10000;
 const FULLSCREEN_CLOSE_S = 60;
-const RING_CACHE_KEY = 'ha-cam-card.rings';
+const SNAP_KEYS = { ring: 'ha-cam-card.rings', motion: 'ha-cam-card.motions' };
 
 // ---------- Symbole (Material Design Icons, Pfade vereinfacht) ----------
 
@@ -291,7 +291,7 @@ class HaCamCard extends HTMLElement {
       </div>
       ${ring || mot ? `<div class="card ringc ev" id="ev" data-show="${ring ? 'ring' : 'motion'}"><div class="hd"><div class="tabs">${ring ? `<button class="tab ring${ring ? ' on' : ''}" data-ev="ring" id="rtab">${esc(ring.name || 'Klingel')}</button>` : ''}${mot ? `<button class="tab${ring ? '' : ' on'}" data-ev="motion" id="mtab">${esc(mot.name || 'Bewegung')}</button>` : ''}</div><span class="r num" id="evago"></span></div>
         ${ring ? `<div class="ringbox" data-pane="ring"><div class="cam" data-cam="ring"><div class="ts">Schnappschuss</div></div><div class="thumbs" id="thumbs"></div></div>` : ''}
-        ${mot ? `<div class="cam" data-pane="motion" data-cam="motion"><div class="ts">Bild · antippen für live</div></div>` : ''}</div>` : ''}
+        ${mot ? `<div class="ringbox" data-pane="motion"><div class="cam" data-cam="motion"><div class="ts">Bild · antippen für live</div></div><div class="thumbs" id="mthumbs"></div></div>` : ''}</div>` : ''}
       ${cams.map((cam, i) => camCard(`c${i + 1}`, cam, i)).join('')}
       <div class="card sens"><div class="hd"><h2>${this._floors.length ? esc((c.house && c.house.title) || 'Haus · wo ist was los') : 'Türen und Bewegung'}</h2><span class="r">${this._floors.length > 1 ? `<span class="tabs">${this._floors.map((f, i) => `<button class="tab${i ? '' : ' on'}" data-floor="${i}">${esc(f.name)}</button>`).join('')}</span>` : this._floors.length ? '' : 'Zustand · seit'}</span></div>
         ${this._floors.length ? '<div class="house" id="house"><img id="himg" alt=""><div class="hmiss" id="hmiss" hidden></div><svg class="cones" id="cones" preserveAspectRatio="none"></svg><div id="marks"></div><span class="hnote">Kamera antippen = live</span></div><div class="chips" id="srows"></div>' : '<div id="srows"></div>'}</div>
@@ -301,7 +301,7 @@ class HaCamCard extends HTMLElement {
     const root = this.shadowRoot;
     const $ = (id) => root.getElementById(id);
     this._el = { stage: root.querySelector('.stage'), head: $('head'), badge: $('badge'), ttl: $('ttl'), sub: $('sub'), cnt: $('cnt'), tl: $('tl'), mpill: $('mpill'), mclock: $('mclock'),
-      ev: $('ev'), evago: $('evago'), rtab: $('rtab'), mtab: $('mtab'), thumbs: $('thumbs'), himg: $('himg'), hmiss: $('hmiss'), cones: $('cones'), house: $('house'), marks: $('marks'), srows: $('srows'), over: $('over'), otitle: $('otitle'), osub: $('osub'), ocam: $('ocam') };
+      ev: $('ev'), evago: $('evago'), rtab: $('rtab'), mtab: $('mtab'), thumbs: $('thumbs'), mthumbs: $('mthumbs'), himg: $('himg'), hmiss: $('hmiss'), cones: $('cones'), house: $('house'), marks: $('marks'), srows: $('srows'), over: $('over'), otitle: $('otitle'), osub: $('osub'), ocam: $('ocam') };
     this._cams = { main, ring: ring && { camera: ring.camera, image: ring.image, view: 'picture', name: ring.name || 'Letztes Klingeln' }, motion: mot && { ...mot, view: 'picture' } };
     cams.forEach((cam, i) => (this._cams[i] = cam));
 
@@ -340,7 +340,7 @@ class HaCamCard extends HTMLElement {
       });
     }
 
-    this._rings = this._loadRings();
+    this._snaps = { ring: this._loadSnaps('ring'), motion: this._loadSnaps('motion') };
     this._events = [];
     this._watch = [...this._sensors.map((s) => s.entity), ...(ring ? [ring.image || ring.camera] : [])].filter(Boolean);
     this._timers = [setInterval(() => this._queue(), 30000), setInterval(() => this._refreshPictures(), PICTURE_REFRESH_MS)];
@@ -609,21 +609,22 @@ class HaCamCard extends HTMLElement {
     return eventTime(st);
   }
 
-  /** Die letzten Klingel-Schnappschüsse am Gerät merken, weil Home Assistant nur das neueste Bild behält. */
-  _loadRings() {
+  /** Die letzten Klingel- und Bewegungsbilder am Gerät merken, weil Home Assistant nur das neueste Bild behält. */
+  _loadSnaps(kind) {
     try {
-      const v = JSON.parse(localStorage.getItem(RING_CACHE_KEY) || '[]');
+      const v = JSON.parse(localStorage.getItem(SNAP_KEYS[kind]) || '[]');
       return Array.isArray(v) ? v : [];
     } catch (e) {
       return [];
     }
   }
 
-  async _rememberRing(t) {
-    const r = this._config.doorbell;
+  async _remember(kind, t) {
+    const r = kind === 'ring' ? this._config.doorbell : this._config.motion;
     const st = r && this._hass.states[r.image || r.camera];
     const pic = st && st.attributes && st.attributes.entity_picture;
-    if (!pic || !t || this._rings.some((x) => x.t === t)) return;
+    const list = this._snaps[kind];
+    if (!pic || !t || list.some((x) => x.t === t)) return;
     try {
       const blob = await (await fetch(pic, { credentials: 'same-origin' })).blob();
       const bmp = await createImageBitmap(blob);
@@ -632,8 +633,8 @@ class HaCamCard extends HTMLElement {
       cv.width = w;
       cv.height = Math.round((bmp.height / bmp.width) * w);
       cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
-      this._rings = [{ t, src: cv.toDataURL('image/jpeg', 0.7) }, ...this._rings.filter((x) => x.t !== t)].sort((a, b) => b.t - a.t).slice(0, 3);
-      localStorage.setItem(RING_CACHE_KEY, JSON.stringify(this._rings));
+      this._snaps[kind] = [{ t, src: cv.toDataURL('image/jpeg', 0.7) }, ...this._snaps[kind].filter((x) => x.t !== t)].sort((a, b) => b.t - a.t).slice(0, 3);
+      localStorage.setItem(SNAP_KEYS[kind], JSON.stringify(this._snaps[kind]));
       this._queue();
     } catch (e) {
       /* Bild nicht lesbar: dann eben ohne Verlauf */
@@ -705,12 +706,20 @@ class HaCamCard extends HTMLElement {
       if (ring && ring !== this._lastRing) {
         if (this._lastRing !== undefined && c.doorbell.popup && Date.now() - ring < 90000) this._openFull('main');
         this._lastRing = ring;
-        this._rememberRing(ring);
+        this._remember('ring', ring);
       }
-      if (e.thumbs) {
-        const older = this._rings.filter((x) => x.t !== ring).slice(0, 2);
-        e.thumbs.innerHTML = [0, 1].map((i) => (older[i] ? `<div class="thumb"><img src="${older[i].src}" alt=""><span>${esc(clock(older[i].t, now))}</span></div>` : '<div class="thumb"><div class="e">früheres Klingeln erscheint hier</div></div>')).join('');
+      // Bewegungsbilder nur merken, wenn sie aus einer Bild-Entität kommen (die Kamera-Entität ändert sich bei Bewegung nicht).
+      if (mt && c.motion.image && mt !== this._lastMot) {
+        this._lastMot = mt;
+        this._remember('motion', mt);
       }
+      const thumbs = (el, list, cur, empty) => {
+        if (!el) return;
+        const older = list.filter((x) => x.t !== cur).slice(0, 2);
+        el.innerHTML = [0, 1].map((i) => (older[i] ? `<div class="thumb"><img src="${older[i].src}" alt=""><span>${esc(clock(older[i].t, now))}</span></div>` : `<div class="thumb"><div class="e">${empty}</div></div>`)).join('');
+      };
+      thumbs(e.thumbs, this._snaps.ring, ring, 'früheres Klingeln erscheint hier');
+      thumbs(e.mthumbs, this._snaps.motion, mt, 'frühere Bewegung erscheint hier');
     }
 
     // Terrassen
