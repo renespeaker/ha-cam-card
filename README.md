@@ -6,13 +6,13 @@ Eine Kameraseite für Home Assistant, gebaut für ein Wall Panel (1280 × 1024, 
 
 ![Vorschau mit Beispieldaten, dunkel, Tür offen](docs/vorschau-dunkel.png)
 
-*Vorschau mit Beispieldaten; die Kamerabilder sind hier simuliert.*
+*Vorschau mit ausgedachten Beispieldaten; die Kamerabilder sind gezeichnete Platzhalter.*
 
-Die Karte hat dasselbe Aussehen wie die Start- und Wetterkarte (`ha-start2-card`, `ha-weather-card`): gleiche Farben, Schrift, Kartenecken und Überschriften, hell und dunkel, siehe [docs/design-system.md](docs/design-system.md). Sie ist fest auf 1280 × 1024 entworfen und skaliert sich als Ganzes auf die Fläche, die sie bekommt, ohne Rollbalken.
+Die Karte hat dasselbe Aussehen wie die anderen Wall-Panel-Karten (`ha-start2-card`, `ha-weather-card`, `ha-traffic-card` …): gleiche Farben, Schrift, Kartenecken und Überschriften, hell und dunkel, siehe [docs/design-system.md](docs/design-system.md). Sie ist fest auf 1280 × 1024 entworfen und skaliert sich als Ganzes auf die Fläche, die sie bekommt, ohne Rollbalken.
 
 ## Was die Karte zeigt
 
-- **Kopfzeile:** „Alles ruhig“, „Bewegung Terrasse links“ oder „Terrassentür offen“, darunter die letzte Bewegung und das letzte Klingeln. Rechts ein Zeitstrahl für heute mit allen Bewegungen (orange) und Klingeln (gelb) aus dem Verlauf von Home Assistant.
+- **Kopfzeile:** „Alles ruhig“, „Bewegung Terrasse links“ oder „Terrassentür offen“, darunter die letzte Bewegung und das letzte Klingeln. Rechts ein Zeitstrahl für heute mit allen Bewegungen (orange) und Klingeln (violett) aus dem Verlauf von Home Assistant.
 - **Hauptkamera groß und live**, z. B. die Haustür, mit eigenen Knöpfen (Nachtsicht, Tür öffnen …). Ein Knopf mit `hold: true` löst erst nach 1 Sekunde Gedrückthalten aus, damit nichts aus Versehen passiert.
 - **Klingel und letzte Bewegung** in einer Karte mit zwei Reitern. Sie zeigt von selbst das jüngere Ereignis. Neben dem Schnappschuss stehen die zwei Klingelbilder davor; die merkt sich das Panel selbst, weil Home Assistant nur das neueste Bild behält.
 - **Zwei weitere Kameras** live, mit Bewegungsmelder (der Rahmen leuchtet orange bei Bewegung) und Licht mit Schalter und Helligkeit.
@@ -40,7 +40,7 @@ Alternativ eine Kamera-Entität anlegen (z. B. über die Integration „Generic 
 
 1. HACS → Menü oben rechts → **Benutzerdefinierte Repositories**.
 2. `https://github.com/renespeaker/ha-cam-card` eintragen, Typ **Dashboard**.
-3. „Kamerakarte fürs Wall Panel“ herunterladen und den Browser neu laden.
+3. „ha-cam-card“ herunterladen und den Browser neu laden.
 
 Ohne HACS: `dist/ha-cam-card.js` nach `/config/www/` kopieren und unter Einstellungen → Dashboards → Ressourcen als `/local/ha-cam-card.js` (JavaScript-Modul) eintragen.
 
@@ -176,4 +176,5 @@ Eine komplette Ansicht fürs Wall Panel steht in [examples/wandpanel.yaml](examp
 ```sh
 npm test        # Logik prüfen
 npm run build   # dist/ha-cam-card.js aus src/ erzeugen
+node test/preview.mjs   # Vorschaubilder in docs/ (braucht Playwright, nach dem Build)
 ```
