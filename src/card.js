@@ -15,7 +15,7 @@ import {
   conePath,
 } from './logic.js';
 
-const VERSION = '0.1.14';
+const VERSION = '0.1.15';
 const DESIGN_W = 1280;
 const DESIGN_H = 1024;
 const HISTORY_REFRESH_MS = 5 * 60000;
@@ -269,6 +269,7 @@ class HaCamCard extends HTMLElement {
     this._sensors = (c.sensors || defaultSensors(c)).slice(0, this._floors.length ? 6 : 11);
     const ring = c.doorbell || null;
     const mot = c.motion || null;
+    rememberRingNav(c);
     const buttons = (main.buttons || []).map((b, i) => `<button class="btn${b.hold ? ' hold' : ''}${b.hold || b.primary ? ' primary' : ''}${i === 0 ? '' : ''}" data-btn="${i}">${icon(b.icon, b.hold ? I.unlock : I.moon)}${esc(b.name || b.entity)}${b.hold ? ` · ${(Number(c.hold_ms) || 1000) / 1000} s halten` : ''}</button>`);
     const normal = buttons.filter((_, i) => !(main.buttons[i].hold || main.buttons[i].primary));
     const right = buttons.filter((_, i) => main.buttons[i].hold || main.buttons[i].primary);
@@ -460,6 +461,7 @@ class HaCamCard extends HTMLElement {
     if (!this._el) return;
     this._el.over.hidden = true;
     this._el.ocam.innerHTML = '';
+    goBackAfterRing();
     this._lives = this._lives.filter((el) => el.isConnected);
     this._pictures = this._pictures.filter((el) => el.isConnected);
   }
@@ -704,7 +706,10 @@ class HaCamCard extends HTMLElement {
       const shown = e.ev.dataset.show === 'ring' ? ring : mt;
       e.evago.textContent = shown ? ago(shown, now) : '';
       if (ring && ring !== this._lastRing) {
-        if (this._lastRing !== undefined && c.doorbell.popup && Date.now() - ring < 90000) this._openFull('main');
+        // Erster Durchlauf nach dem Hinspringen (Klingel-Wächter in einer anderen Ansicht): Vollbild trotzdem öffnen.
+        const jumped = takeRingJump();
+        if ((this._lastRing !== undefined || jumped) && c.doorbell.popup && Date.now() - ring < 90000) this._openFull('main');
+        else if (jumped) forgetRingBack();
         this._lastRing = ring;
         this._remember('ring', ring);
       }
@@ -803,6 +808,81 @@ class HaCamCard extends HTMLElement {
   }
 }
 
+// ---------- Klingel in jeder Ansicht ----------
+// Die Karte merkt sich beim Aufbau, in welcher Ansicht sie steht und an welcher Entität das Klingeln hängt.
+// Ein Wächter (läuft, sobald die Karte geladen ist, also auf jeder Ansicht) springt beim Klingeln dorthin,
+// die Karte öffnet dann das Vollbild und springt nach dem Schließen zurück.
+const RING_NAV = 'ha-cam-card.ringnav';
+const RING_JUMP = 'ha-cam-card.ringjump';
+const RING_BACK = 'ha-cam-card.ringback';
+
+function rememberRingNav(c) {
+  try {
+    const d = c.doorbell;
+    const entity = d && d.popup && d.navigate !== false ? d.image || d.camera : null;
+    if (entity) localStorage.setItem(RING_NAV, JSON.stringify({ entity, path: location.pathname }));
+    else localStorage.removeItem(RING_NAV);
+  } catch (e) { /* kein Speicher: dann eben nur in der Kamera-Ansicht */ }
+}
+
+function takeRingJump() {
+  try {
+    const t = Number(sessionStorage.getItem(RING_JUMP));
+    sessionStorage.removeItem(RING_JUMP);
+    return t > 0 && Date.now() - t < 90000;
+  } catch (e) { return false; }
+}
+
+function forgetRingBack() {
+  try { sessionStorage.removeItem(RING_BACK); } catch (e) { /* nichts */ }
+}
+
+function navigate(path) {
+  history.pushState(null, '', path);
+  window.dispatchEvent(new CustomEvent('location-changed', { detail: { replace: false } }));
+}
+
+function goBackAfterRing() {
+  try {
+    const back = sessionStorage.getItem(RING_BACK);
+    if (!back) return;
+    sessionStorage.removeItem(RING_BACK);
+    if (back !== location.pathname + location.search) navigate(back);
+  } catch (e) { /* nichts */ }
+}
+
+function startRingWatch() {
+  if (window.__haCamRingWatch) return;
+  window.__haCamRingWatch = true;
+  const tryConnect = () => {
+    const ha = document.querySelector('home-assistant');
+    const conn = ha && ha.hass && ha.hass.connection;
+    if (!conn) return setTimeout(tryConnect, 2000);
+    conn.subscribeEvents((ev) => {
+      let cfg;
+      try { cfg = JSON.parse(localStorage.getItem(RING_NAV) || 'null'); } catch (e) { cfg = null; }
+      const d = ev && ev.data;
+      if (!cfg || !d || d.entity_id !== cfg.entity || !d.new_state) return;
+      const nv = d.new_state.state;
+      const ov = d.old_state && d.old_state.state;
+      if (!nv || nv === ov || nv === 'unavailable' || nv === 'unknown') return;
+      if (ov === 'unavailable' || ov === 'unknown' || ov == null) return; // Neustart, kein Klingeln
+      const t = Date.parse(nv);
+      const when = Number.isFinite(t) ? t : Date.parse(d.new_state.last_changed);
+      if (!(Date.now() - when < 90000)) return;
+      if (location.pathname === cfg.path) return; // Kamera-Ansicht ist offen, die Karte macht es selbst
+      // Nur im selben Dashboard springen (Handys auf anderen Dashboards bleiben in Ruhe).
+      if (location.pathname.split('/')[1] !== cfg.path.split('/')[1]) return;
+      try {
+        sessionStorage.setItem(RING_BACK, location.pathname + location.search);
+        sessionStorage.setItem(RING_JUMP, String(Date.now()));
+      } catch (e) { /* nichts */ }
+      navigate(cfg.path);
+    }, 'state_changed');
+  };
+  tryConnect();
+}
+
 if (!customElements.get('ha-cam-card')) {
   customElements.define('ha-cam-card', HaCamCard);
   window.customCards = window.customCards || [];
@@ -812,4 +892,5 @@ if (!customElements.get('ha-cam-card')) {
     description: 'Haustür live, Klingel, letzte Bewegung, zwei weitere Kameras mit Licht und alle Türen und Bewegungsmelder auf einer Seite.',
   });
   console.info(`%c ha-cam-card ${VERSION} `, 'background:#F2B544;color:#0F1418;border-radius:3px');
+  startRingWatch();
 }
