@@ -71,7 +71,8 @@ cards:
     doorbell:
       name: Klingel
       image: image.tuerstation_letztes_klingeln
-      popup: true           # bei Klingeln die Haustür im Vollbild öffnen
+      popup: true           # bei Klingeln die Haustür im Vollbild öffnen, auch aus jeder anderen Ansicht
+      # navigate: false     # nur in der Kamera-Ansicht aufpoppen, nicht aus anderen Ansichten hinspringen
     fullscreen_seconds: 60  # Vollbild schließt nach 60 s von selbst (Standard)
     motion:
       name: Bewegung
@@ -178,3 +179,13 @@ npm test        # Logik prüfen
 npm run build   # dist/ha-cam-card.js aus src/ erzeugen
 node test/preview.mjs   # Vorschaubilder in docs/ (braucht Playwright, nach dem Build)
 ```
+
+## Klingel in jeder Ansicht
+
+Mit `doorbell.popup: true` springt das Gerät beim Klingeln aus jeder anderen Ansicht desselben Dashboards zur Kamera-Ansicht und öffnet dort die Haustür im Vollbild. Schließt das Vollbild (Knopf oder nach `fullscreen_seconds`), geht es zurück zur Ansicht von vorher.
+
+- Das Gerät muss die Kamera-Ansicht einmal geöffnet haben, damit es sich die Ansicht und die Klingel-Entität merkt (im Browser-Speicher).
+- Geräte, die gerade ein anderes Dashboard zeigen, springen nicht.
+- Nach einem Neustart von Home Assistant zählt die neue Bildzeit nicht als Klingeln.
+- Abschalten mit `doorbell.navigate: false`.
+
